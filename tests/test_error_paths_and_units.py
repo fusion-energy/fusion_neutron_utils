@@ -295,11 +295,6 @@ def test_non_finite_temperature_raises(function, bad_temperature):
         function(bad_temperature)
 
 
-@mark.xfail(
-    strict=True,
-    raises=ValueError,
-    reason="reaction_fractions always evaluates the TT reactivity, which raises below 0.1 keV even with no tritium",
-)
 def test_pure_deuterium_below_tt_table_range():
     result = relative_reaction_rates(0.05, "keV", deuterium_fraction=1.0, tritium_fraction=0.0)
     assert sum(result) == approx(1.0)

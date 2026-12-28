@@ -60,7 +60,8 @@ fn neutron_energy_mean_and_std_dev(
 /// D+T=n+a, D+D=n+He3 and D+D=p+T use the Bosch-Hale parametrization (valid for
 /// 0.2 keV to 100 keV), D+T=n+a can also use Sadler-Van Belle. T+T=2n+a uses
 /// the tabulated reactivity from Hale (0.1 keV to 1000 keV, interpolated
-/// log-log), taken from NeSST.
+/// log-log), taken from NeSST. Below 0.1 keV the T+T reactivity is returned as
+/// zero, above 1000 keV a ValueError is raised.
 ///
 /// Parameters
 /// ----------
@@ -228,6 +229,9 @@ fn reaction_fractions(
     let tt_rate = 0.5 * tritium_fraction.powi(2) * tt_reactivity;
 
     let total_rate = dt_rate + dd_rate_1 + dd_rate_2 + tt_rate;
+    if total_rate == 0.0 {
+        return Err(value_error("All fusion reaction rates are zero at this ion temperature and fuel composition"));
+    }
 
     Ok([dt_rate / total_rate, dd_rate_1 / total_rate, dd_rate_2 / total_rate, tt_rate / total_rate])
 }
@@ -260,6 +264,10 @@ fn tt_reactivity(ion_temperature_kev: f64) -> PyResult<f64> {
     let temperatures = &tt_data::TT_REACTIVITY_TEMPERATURE_KEV;
     let values = &tt_data::TT_REACTIVITY_CM3_PER_S;
     let (t_min, t_max) = (temperatures[0], temperatures[temperatures.len() - 1]);
+    // below the table the reactivity is negligible (< 1.4e-39 m^3/s), as in NeSST
+    if ion_temperature_kev < t_min {
+        return Ok(0.0);
+    }
     if !(t_min..=t_max).contains(&ion_temperature_kev) {
         return Err(value_error(&format!(
             "The T+T reactivity is tabulated from {t_min} keV to {t_max} keV, not {ion_temperature_kev} keV"

@@ -2,8 +2,11 @@ import numpy as np
 from pytest import approx, raises
 
 from fusion_neutron_utils import (
+    mean_neutron_energy,
     neutron_energy_spectrum,
+    neutron_rate_from_fusion_power,
     reactivity,
+    relative_neutron_rates,
     relative_reaction_rates,
 )
 
@@ -25,8 +28,6 @@ def test_tt_reactivity_interpolates_between_table_points():
 
 
 def test_tt_reactivity_outside_table_raises():
-    with raises(ValueError, match="tabulated"):
-        reactivity(0.05, "keV", "m^3/s", "T+T=2n+a")
     with raises(ValueError, match="tabulated"):
         reactivity(2000, "keV", "m^3/s", "T+T=2n+a")
 
@@ -78,3 +79,19 @@ def test_tt_spectrum_accepts_numpy_array():
     from_array = neutron_energy_spectrum(energies, 10e3)
     from_list = neutron_energy_spectrum(list(energies), 10e3)
     assert from_array == approx(from_list, rel=1e-12, abs=0)
+
+
+def test_tt_reactivity_below_table_is_zero():
+    assert reactivity(0.09, "keV", "m^3/s", "T+T=2n+a") == 0.0
+
+
+def test_fuel_mix_rates_below_tt_table():
+    assert relative_neutron_rates(0.09, "keV")[-1] == 0.0
+    assert sum(relative_reaction_rates(0.09, "keV")) == approx(1.0)
+    assert neutron_rate_from_fusion_power(1e6, 0.09, "keV") > 0
+    assert mean_neutron_energy(0.09, "keV") > 0
+
+
+def test_pure_tritium_below_tt_table_raises():
+    with raises(ValueError, match="zero"):
+        relative_neutron_rates(0.09, "keV", deuterium_fraction=0.0, tritium_fraction=1.0)

@@ -155,7 +155,8 @@ def reactivity(ion_temperature: builtins.float, temperature_units: typing.Option
     D+T=n+a, D+D=n+He3 and D+D=p+T use the Bosch-Hale parametrization (valid for
     0.2 keV to 100 keV), D+T=n+a can also use Sadler-Van Belle. T+T=2n+a uses
     the tabulated reactivity from Hale (0.1 keV to 1000 keV, interpolated
-    log-log), taken from NeSST.
+    log-log), taken from NeSST. Below 0.1 keV the T+T reactivity is returned as
+    zero, above 1000 keV a ValueError is raised.
     
     Parameters
     ----------
