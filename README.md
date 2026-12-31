@@ -355,7 +355,7 @@ The neutron rate depends on the ion temperature and fuel composition through the
 The `fusion-neutron-utils` crate has the same functions with no Python and no other dependencies. Ion temperatures and energies are in eV, and reactivities in m^3/s.
 
 ```bash
-cargo add fusion-neutron-utils --git https://github.com/fusion-energy/fusion_neutron_utils
+cargo add fusion-neutron-utils
 ```
 
 ```rust
@@ -373,4 +373,4 @@ The Python functions are in `crates/fusion-neutron-utils-python`, which converts
 
 ## Releasing
 
-Publish a GitHub release with a new tag `X.Y.Z`. The tag sets the version of the wheels and source package that are published to PyPI, so there is no version to change in the repository.
+Publish a GitHub release with a new tag `X.Y.Z`. The tag sets the version of the wheels and source package that are published to PyPI, and of the `fusion-neutron-utils` crate that is published to crates.io, so there is no version to change in the repository.
