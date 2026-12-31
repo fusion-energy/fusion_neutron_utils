@@ -1,5 +1,8 @@
-use pyo3_stub_gen::derive::gen_stub_pyfunction;
+use numpy::ndarray::ArrayD;
+use numpy::{AllowTypeChange, IntoPyArray, PyArrayLikeDyn};
 use pyo3::prelude::*;
+use pyo3::types::{PyFloat, PyInt};
+use pyo3_stub_gen::derive::gen_stub_pyfunction;
 
 mod tt_data;
 
@@ -53,7 +56,24 @@ fn neutron_energy_mean_and_std_dev(
 
 
 
-#[gen_stub_pyfunction(module = "fusion_neutron_utils.fusion_neutron_utils")]
+#[gen_stub_pyfunction(
+    module = "fusion_neutron_utils.fusion_neutron_utils",
+    python_overload = r#"
+    import collections.abc
+    import numpy
+    import numpy.typing
+    import typing
+
+    @typing.overload
+    def reactivity(
+        ion_temperature: collections.abc.Sequence[float] | numpy.typing.NDArray[numpy.floating | numpy.integer],
+        temperature_units: typing.Optional[str] = None,
+        reactivity_units: typing.Optional[str] = None,
+        reaction: typing.Optional[str] = None,
+        equation: typing.Optional[str] = None,
+    ) -> numpy.typing.NDArray[numpy.float64]: ...
+    "#
+)]
 #[pyfunction(signature = (ion_temperature, temperature_units=None, reactivity_units=None, reaction=None, equation=None))]
 /// Thermal reactivity <sigma v> assuming a Maxwellian ion temperature distribution.
 ///
@@ -65,8 +85,8 @@ fn neutron_energy_mean_and_std_dev(
 ///
 /// Parameters
 /// ----------
-/// ion_temperature : float
-///     The ion temperature.
+/// ion_temperature : float or array_like
+///     The ion temperature, or a list or numpy array of them.
 /// temperature_units : str, optional
 ///     The units of the ion temperature. Default is 'eV'.
 /// reactivity_units : str, optional
@@ -79,8 +99,9 @@ fn neutron_energy_mean_and_std_dev(
 ///
 /// Returns
 /// -------
-/// float
-///     The thermal reactivity.
+/// float or numpy.ndarray
+///     The thermal reactivity. A float for a single ion temperature, otherwise
+///     an array with the shape of ion_temperature.
 ///
 /// Source:
 /// Sec. 5.2, Eqn. (12) - (14), Table VII in
@@ -88,7 +109,35 @@ fn neutron_energy_mean_and_std_dev(
 /// "Improved Formulas for Fusion Cross-Sections and Thermal Reactivities",
 /// Nucl. Fusion 32, 611 (1992)
 #[pyo3(text_signature = "(ion_temperature, temperature_units='eV', reactivity_units='m^3/s', reaction='D+T=n+a', equation='Bosch-Hale')")]
-fn reactivity(
+#[gen_stub(override_return_type(type_repr = "builtins.float", imports = ("builtins")))]
+fn reactivity<'py>(
+    #[gen_stub(override_type(type_repr = "builtins.float", imports = ("builtins")))]
+    ion_temperature: &Bound<'py, PyAny>,
+    temperature_units: Option<&str>,
+    reactivity_units: Option<&str>,
+    reaction: Option<&str>,
+    equation: Option<&str>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py = ion_temperature.py();
+    let at = |temperature: f64| thermal_reactivity(temperature, temperature_units, reactivity_units, reaction, equation);
+
+    // Python numbers do not need numpy to be imported
+    if ion_temperature.is_instance_of::<PyFloat>() || ion_temperature.is_instance_of::<PyInt>() {
+        return Ok(PyFloat::new(py, at(ion_temperature.extract()?)?).into_any());
+    }
+    let temperatures: PyArrayLikeDyn<'py, f64, AllowTypeChange> = ion_temperature.extract()?;
+    let temperatures = temperatures.as_array();
+    if temperatures.ndim() == 0 {
+        // A numpy scalar, or something that is not a number, which extract refuses
+        return Ok(PyFloat::new(py, at(ion_temperature.extract()?)?).into_any());
+    }
+    let values = temperatures.iter().map(|&temperature| at(temperature)).collect::<PyResult<Vec<f64>>>()?;
+    let values = ArrayD::from_shape_vec(temperatures.raw_dim(), values).expect("one value per temperature");
+    Ok(values.into_pyarray(py).into_any())
+}
+
+/// The reactivity at a single ion temperature.
+fn thermal_reactivity(
     ion_temperature: f64,
     temperature_units: Option<&str>,
     reactivity_units: Option<&str>,
@@ -218,10 +267,10 @@ fn reaction_fractions(
         return Err(value_error("The deuterium_fraction + tritium_fraction do not sum to 1.0 and are not within a small tolerance (+/-0.000001)"));
     }
 
-    let dt_reactivity = reactivity(ion_temperature_kev, Some("keV"), Some("m^3/s"), Some("D+T=n+a"), Some(equation_str))?;
-    let dd_reactivity_1 = reactivity(ion_temperature_kev, Some("keV"), Some("m^3/s"), Some("D+D=n+He3"), Some("Bosch-Hale"))?;
-    let dd_reactivity_2 = reactivity(ion_temperature_kev, Some("keV"), Some("m^3/s"), Some("D+D=p+T"), Some("Bosch-Hale"))?;
-    let tt_reactivity = reactivity(ion_temperature_kev, Some("keV"), Some("m^3/s"), Some("T+T=2n+a"), None)?;
+    let dt_reactivity = thermal_reactivity(ion_temperature_kev, Some("keV"), Some("m^3/s"), Some("D+T=n+a"), Some(equation_str))?;
+    let dd_reactivity_1 = thermal_reactivity(ion_temperature_kev, Some("keV"), Some("m^3/s"), Some("D+D=n+He3"), Some("Bosch-Hale"))?;
+    let dd_reactivity_2 = thermal_reactivity(ion_temperature_kev, Some("keV"), Some("m^3/s"), Some("D+D=p+T"), Some("Bosch-Hale"))?;
+    let tt_reactivity = thermal_reactivity(ion_temperature_kev, Some("keV"), Some("m^3/s"), Some("T+T=2n+a"), None)?;
 
     let dt_rate = deuterium_fraction * tritium_fraction * dt_reactivity;
     let dd_rate_1 = 0.5 * deuterium_fraction.powi(2) * dd_reactivity_1;
@@ -351,13 +400,7 @@ fn neutron_energy_spectrum(
     neutron_energy_units: Option<&str>,
     reaction: Option<&str>,
 ) -> PyResult<Vec<f64>> {
-    if reaction.unwrap_or("T+T=2n+a") != "T+T=2n+a" {
-        return Err(value_error("Only the 'T+T=2n+a' reaction is supported, use neutron_energy_mean_and_std_dev for 'D+T=n+a' and 'D+D=n+He3'"));
-    }
-    let ion_temperature_ev = scale_temperature_units_to_kev(ion_temperature, temperature_units)? * 1e3;
-    if !(ion_temperature_ev > 0.0 && ion_temperature_ev.is_finite()) {
-        return Err(value_error("Ion temperature must be positive, non-zero and finite"));
-    }
+    let ion_temperature_ev = tt_ion_temperature_ev(ion_temperature, temperature_units, reaction)?;
     // energy of one neutron_energy_unit in eV
     let unit_in_ev = scale_energy_in_kev_to_requested_units(1.0, Some("eV"))? / scale_energy_in_kev_to_requested_units(1.0, neutron_energy_units)?;
     if energies.iter().any(|&e| !(e >= 0.0)) {
@@ -367,22 +410,146 @@ fn neutron_energy_spectrum(
     Ok(tt_spectrum_per_ev(&energies_ev, ion_temperature_ev).iter().map(|s| s * unit_in_ev).collect())
 }
 
+#[gen_stub_pyfunction(module = "fusion_neutron_utils.fusion_neutron_utils")]
+#[pyfunction(signature = (ion_temperature, temperature_units=None, neutron_energy_units=None, reaction=None, num_points=200))]
+#[pyo3(text_signature = "(ion_temperature, temperature_units='eV', neutron_energy_units='eV', reaction='T+T=2n+a', num_points=200)")]
+/// Neutron energies at which to tabulate the T+T=2n+a spectrum.
+///
+/// The points are closest together where the spectrum curves the most, so that
+/// linear interpolation between them follows the spectrum with few points. With
+/// 200 points the interpolated spectrum is within 0.1% of the peak, for ion
+/// temperatures from 0.1 keV to 100 keV. Pass the energies to
+/// neutron_energy_spectrum.
+///
+/// Parameters
+/// ----------
+/// ion_temperature : float
+///     The ion temperature.
+/// temperature_units : str, optional
+///     The units of the ion temperature. Default is 'eV'.
+/// neutron_energy_units : str, optional
+///     The units of the returned energies. Default is 'eV'.
+/// reaction : str, optional
+///     Only 'T+T=2n+a' is supported. Default is 'T+T=2n+a'.
+/// num_points : int, optional
+///     The number of energies, at least 2. Default is 200.
+///
+/// Returns
+/// -------
+/// List[float]
+///     Increasing energies from 1 eV to the end of the spectrum.
+fn neutron_energy_grid(
+    ion_temperature: f64,
+    temperature_units: Option<&str>,
+    neutron_energy_units: Option<&str>,
+    reaction: Option<&str>,
+    num_points: usize,
+) -> PyResult<Vec<f64>> {
+    let ion_temperature_ev = tt_ion_temperature_ev(ion_temperature, temperature_units, reaction)?;
+    if num_points < 2 {
+        return Err(value_error("num_points must be at least 2"));
+    }
+    tt_energy_grid_ev(ion_temperature_ev, num_points)
+        .iter()
+        .map(|energy_ev| scale_energy_in_kev_to_requested_units(energy_ev / 1e3, neutron_energy_units))
+        .collect()
+}
+
+/// Checks the arguments shared by the T+T spectrum functions and returns the
+/// ion temperature in eV.
+fn tt_ion_temperature_ev(ion_temperature: f64, temperature_units: Option<&str>, reaction: Option<&str>) -> PyResult<f64> {
+    if reaction.unwrap_or("T+T=2n+a") != "T+T=2n+a" {
+        return Err(value_error("Only the 'T+T=2n+a' reaction is supported, use neutron_energy_mean_and_std_dev for 'D+T=n+a' and 'D+D=n+He3'"));
+    }
+    let ion_temperature_ev = scale_temperature_units_to_kev(ion_temperature, temperature_units)? * 1e3;
+    if !(ion_temperature_ev > 0.0 && ion_temperature_ev.is_finite()) {
+        return Err(value_error("Ion temperature must be positive, non-zero and finite"));
+    }
+    Ok(ion_temperature_ev)
+}
+
+/// Energies in eV that tabulate the TT spectrum for linear interpolation.
+///
+/// The density of points is proportional to the square root of the absolute
+/// second derivative of the spectrum, which minimises the interpolation error
+/// (de Boor, "Good approximation by splines with variable knots", 1973).
+fn tt_energy_grid_ev(ion_temperature_ev: f64, num_points: usize) -> Vec<f64> {
+    // Fraction of the mean density added everywhere, so that the straight parts
+    // of the spectrum also get points
+    const DENSITY_FLOOR: f64 = 0.2;
+    const LOG_POINTS: usize = 300;
+    const LINEAR_POINTS: usize = 2000;
+    let (start, middle) = (1.0_f64, 1e5_f64);
+
+    // The spectrum is zero above this energy, see window in tt_spectrum_per_ev
+    let com_energies = &tt_data::TT_COM_SPECTRUM_ENERGY_MEV;
+    let com_end = com_energies[com_energies.len() - 1] * 1e6;
+    let end = (com_end.sqrt() + KERNEL_CUTOFF / (2.0 * tt_kernel_exponent(ion_temperature_ev)).sqrt()).powi(2);
+
+    // Fine energies to find the curvature on, logarithmic where the spectrum
+    // rises steeply from zero and linear above
+    let mut fine: Vec<f64> = (0..LOG_POINTS)
+        .map(|i| start * (middle / start).powf(i as f64 / LOG_POINTS as f64))
+        .collect();
+    fine.extend((0..LINEAR_POINTS).map(|i| middle + (end - middle) * i as f64 / (LINEAR_POINTS - 1) as f64));
+    let spectrum = tt_spectrum_per_ev(&fine, ion_temperature_ev);
+
+    let n = fine.len();
+    let slope = |i: usize| (spectrum[i + 1] - spectrum[i]) / (fine[i + 1] - fine[i]);
+    let mut density = vec![0.0; n];
+    for i in 1..n - 1 {
+        density[i] = (2.0 * (slope(i) - slope(i - 1)) / (fine[i + 1] - fine[i - 1])).abs().sqrt();
+    }
+    density[0] = density[1];
+    density[n - 1] = density[n - 2];
+
+    // Number of points below each fine energy, before scaling to num_points
+    let cumulative = |density: &[f64]| {
+        let mut total = 0.0;
+        let mut sums = vec![0.0];
+        for i in 1..n {
+            total += 0.5 * (density[i] + density[i - 1]) * (fine[i] - fine[i - 1]);
+            sums.push(total);
+        }
+        sums
+    };
+    let floor = DENSITY_FLOOR * cumulative(&density)[n - 1] / (fine[n - 1] - fine[0]);
+    density.iter_mut().for_each(|d| *d += floor);
+    let below = cumulative(&density);
+
+    let mut grid: Vec<f64> = (0..num_points)
+        .map(|point| {
+            let target = below[n - 1] * point as f64 / (num_points - 1) as f64;
+            let i = below.partition_point(|&b| b <= target).clamp(1, n - 1);
+            fine[i - 1] + (fine[i] - fine[i - 1]) * (target - below[i - 1]) / (below[i] - below[i - 1])
+        })
+        .collect();
+    grid[num_points - 1] = end;
+    grid
+}
+
+// The number of standard deviations over which the TT broadening kernel is summed
+const KERNEL_CUTOFF: f64 = 6.0;
+
+/// The factor a in 1/eV of the TT broadening kernel exp(-a (sqrt(E) - sqrt(E'))^2).
+fn tt_kernel_exponent(ion_temperature_ev: f64) -> f64 {
+    2.0 * TRITON_NEUTRON_MASS_RATIO / ion_temperature_ev
+}
+
 /// TT neutron spectrum dN/dE in 1/eV at energies in eV, normalised to 1.
 #[doc(hidden)]
 pub fn tt_spectrum_per_ev(energies_ev: &[f64], ion_temperature_ev: f64) -> Vec<f64> {
     // Appelbe et al. HEDP 2016, as implemented in NeSST TT_spectrum_model.spec.
     // The kernel exp(-a (sqrt(E) - sqrt(E'))^2) is a Gaussian in sqrt(E) with
     // standard deviation 1 / sqrt(2 a).
-    let a = 2.0 * TRITON_NEUTRON_MASS_RATIO / ion_temperature_ev;
+    let a = tt_kernel_exponent(ion_temperature_ev);
 
-    // Grid points per kernel width, the minimum and maximum refinement of the
-    // data grid, and the number of kernel standard deviations summed over.
-    // Chosen so the spectrum is within 6e-5 of the peak of a fully converged
+    // Grid points per kernel width, and the minimum and maximum refinement of the
+    // data grid. With KERNEL_CUTOFF these are chosen so the spectrum is within 6e-5 of the peak of a fully converged
     // calculation from 0.1 keV to 300 keV.
     const REFINE_PER_KERNEL_WIDTH: f64 = 4.0;
     const MIN_REFINE: usize = 8;
     const MAX_REFINE: usize = 64;
-    const KERNEL_CUTOFF: f64 = 6.0;
 
     // The tabulated centre of mass spectrum is linearly interpolated onto a
     // finer grid. The kernel width in energy at 1 MeV, 2 sqrt(1 MeV) / sqrt(2 a),
@@ -694,6 +861,7 @@ fn fusion_neutron_utils(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(relative_reaction_rates, m)?)?;
     m.add_function(wrap_pyfunction!(neutron_energy_mean_and_std_dev, m)?)?;
     m.add_function(wrap_pyfunction!(neutron_energy_spectrum, m)?)?;
+    m.add_function(wrap_pyfunction!(neutron_energy_grid, m)?)?;
     m.add_function(wrap_pyfunction!(fusion_energy_per_reaction, m)?)?;
     m.add_function(wrap_pyfunction!(neutrons_per_reaction, m)?)?;
     m.add_function(wrap_pyfunction!(relative_neutron_rates, m)?)?;

@@ -11,6 +11,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Jonathan Shimwell" }]
 requires-python = ">=3.10"
+dependencies = ["numpy"]
 keywords = ["fusion", "neutron", "plasma", "reactivity", "spectrum", "openmc"]
 classifiers = [
     "Intended Audience :: Science/Research",
@@ -33,7 +34,7 @@ Source = "https://github.com/fusion-energy/fusion_neutron_utils"
 Issues = "https://github.com/fusion-energy/fusion_neutron_utils/issues"
 
 [project.optional-dependencies]
-tests = ["pytest", "numpy"]
+tests = ["pytest"]
 lint = ["ruff"]
 types = ["mypy"]
 

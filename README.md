@@ -26,7 +26,7 @@ pip install fusion_neutron_utils
 
 ## Usage
 
-All functions take a single ion temperature and return Python floats or lists. Temperatures default to eV and energies to eV, use the `temperature_units` and `neutron_energy_units` arguments to change these. See the [Reference](#reference) section for all accepted values.
+The functions take a single ion temperature and return Python floats or lists, except `reactivity`, which also takes an array of ion temperatures. Temperatures default to eV and energies to eV, use the `temperature_units` and `neutron_energy_units` arguments to change these. See the [Reference](#reference) section for all accepted values.
 
 ### Neutron energy for D+T and D+D
 
@@ -59,6 +59,14 @@ neutron_energy_spectrum(
 >>>[0.12770960205659812, 0.1318122754001592, 0.12147037216888906]
 ```
 
+`neutron_energy_grid` gives a good set of energies to tabulate the spectrum at. The points are closest together where the spectrum curves the most, so 200 points (the default) are enough to interpolate it to within 0.1% of its peak:
+
+```python
+from fusion_neutron_utils import neutron_energy_grid, neutron_energy_spectrum
+energies = neutron_energy_grid(ion_temperature=10, temperature_units='keV', num_points=200)
+spectrum = neutron_energy_spectrum(energies, ion_temperature=10, temperature_units='keV')
+```
+
 ### Reactivity
 
 The thermal reactivity <sigma v> for a single reaction.
@@ -73,6 +81,15 @@ reactivity(
     equation='Bosch-Hale'
 )
 >>>4.728252714517674e-24
+```
+
+A list or numpy array of ion temperatures gives a numpy array of the same shape, for example for a plasma temperature profile:
+
+```python
+import numpy as np
+from fusion_neutron_utils import reactivity
+reactivity(np.array([5, 10, 20]), temperature_units='keV', reaction='D+T=n+a')
+>>>array([1.36578332e-23, 1.13616547e-22, 4.33020190e-22])
 ```
 
 For D+T the older Sadler-Van Belle fit can be used instead of Bosch-Hale. It is within a few percent of Bosch-Hale.
@@ -176,7 +193,7 @@ mean_neutron_energy(
 
 ### Comparing fuel mixes and temperatures
 
-The functions take a single temperature and fuel composition, so loop to compare several. The share of neutrons from D+D grows quickly as the fuel becomes deuterium rich:
+Apart from `reactivity`, the functions take a single temperature and fuel composition, so loop to compare several. The share of neutrons from D+D grows quickly as the fuel becomes deuterium rich:
 
 ```python
 from fusion_neutron_utils import relative_neutron_rates
@@ -221,9 +238,9 @@ for ion_temperature in [5, 10, 20, 40]:
 The energy distribution of a D/T plasma neutron source combines a Normal distribution for D+T and D+D with the tabulated T+T spectrum, weighted by the share of neutrons from each reaction. Use `relative_neutron_rates` for the weights, not `relative_reaction_rates`, as the source samples neutrons. This example is a point source; the same energy distribution can be used with any spatial distribution.
 
 ```python
-import numpy as np
 import openmc
 from fusion_neutron_utils import (
+    neutron_energy_grid,
     neutron_energy_mean_and_std_dev,
     neutron_energy_spectrum,
     neutron_rate_from_fusion_power,
@@ -240,7 +257,7 @@ dt_mean, dt_std_dev = neutron_energy_mean_and_std_dev(
 dd_mean, dd_std_dev = neutron_energy_mean_and_std_dev(
     ion_temperature, temperature_units='keV', neutron_energy_units='eV', reaction='D+D=n+He3'
 )
-tt_energies = np.linspace(1e4, 12e6, 1200)  # eV
+tt_energies = neutron_energy_grid(ion_temperature, temperature_units='keV', neutron_energy_units='eV')
 tt_spectrum = neutron_energy_spectrum(
     tt_energies, ion_temperature, temperature_units='keV', neutron_energy_units='eV'
 )
@@ -323,7 +340,7 @@ The neutron rate depends on the ion temperature and fuel composition through the
 
 ### Defaults
 
-- `reaction` defaults to `'D+T=n+a'` in `reactivity` and `neutron_energy_mean_and_std_dev`, and to `'T+T=2n+a'` in `neutron_energy_spectrum`.
+- `reaction` defaults to `'D+T=n+a'` in `reactivity` and `neutron_energy_mean_and_std_dev`, and to `'T+T=2n+a'` in `neutron_energy_spectrum` and `neutron_energy_grid`.
 - `deuterium_fraction` and `tritium_fraction` default to 0.5 each and must sum to 1.
 
 ### Validity
@@ -331,3 +348,7 @@ The neutron rate depends on the ion temperature and fuel composition through the
 - The Bosch-Hale parametrization is fitted for ion temperatures of 0.2 keV to 100 keV. Outside this range it is an extrapolation. The D+D=n+He3 fit breaks down at about 965 keV, and from there `reactivity` for D+D=n+He3 and the functions that combine all four reactions raise a `ValueError`.
 - The T+T reactivity is tabulated from 0.1 keV to 1000 keV. Below 0.1 keV it is extrapolated from the first table point with the Gamow form, T^(-2/3) exp(-21.519 / T^(1/3)) with T in keV. Above 1000 keV `reactivity` for T+T raises a `ValueError`, and so do the functions that combine all four reactions (`relative_reaction_rates`, `relative_neutron_rates`, `neutron_rate_from_fusion_power` and `mean_neutron_energy`).
 - Invalid reactions, units, equations, fractions and non-positive or non-finite temperatures raise a `ValueError`.
+
+## Releasing
+
+Publish a GitHub release with a new tag `X.Y.Z`. The tag sets the version of the wheels and source package that are published to PyPI, so there is no version to change in the repository.
