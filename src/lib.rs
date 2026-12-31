@@ -60,8 +60,8 @@ fn neutron_energy_mean_and_std_dev(
 /// D+T=n+a, D+D=n+He3 and D+D=p+T use the Bosch-Hale parametrization (valid for
 /// 0.2 keV to 100 keV), D+T=n+a can also use Sadler-Van Belle. T+T=2n+a uses
 /// the tabulated reactivity from Hale (0.1 keV to 1000 keV, interpolated
-/// log-log), taken from NeSST. Below 0.1 keV the T+T reactivity is returned as
-/// zero, above 1000 keV a ValueError is raised.
+/// log-log), taken from NeSST. Below 0.1 keV the T+T reactivity is extrapolated
+/// with the Gamow form, above 1000 keV a ValueError is raised.
 ///
 /// Parameters
 /// ----------
@@ -259,14 +259,23 @@ fn sadler_van_belle(ion_temperature: f64) -> Result<f64, PyErr> {
     Ok(val * 1.0e6)
 }
 
+// Exponent of the T+T Gamow form in keV^(1/3), 3 * (B_G^2 / 4)^(1/3) with
+// B_G = pi * alpha * sqrt(2 * mu * c^2) = 38.4224 keV^(1/2), where mu is the
+// reduced mass (half the triton mass)
+const TT_GAMOW_EXPONENT: f64 = 21.519123;
+
 /// T+T thermal reactivity in cm^3/s, log-log interpolation of the Hale table.
+/// Below the table it is the Gamow form T^(-2/3) * exp(-TT_GAMOW_EXPONENT / T^(1/3)),
+/// scaled to match the first table point.
 fn tt_reactivity(ion_temperature_kev: f64) -> PyResult<f64> {
     let temperatures = &tt_data::TT_REACTIVITY_TEMPERATURE_KEV;
     let values = &tt_data::TT_REACTIVITY_CM3_PER_S;
     let (t_min, t_max) = (temperatures[0], temperatures[temperatures.len() - 1]);
-    // below the table the reactivity is negligible (< 1.4e-39 m^3/s), as in NeSST
+    // The value is tiny here, but the D+T and D+D reactivities are too, so returning
+    // zero would give the wrong reaction fractions for tritium rich fuel
     if ion_temperature_kev < t_min {
-        return Ok(0.0);
+        let exponent = TT_GAMOW_EXPONENT * (1.0 / t_min.cbrt() - 1.0 / ion_temperature_kev.cbrt());
+        return Ok(values[0] * (ion_temperature_kev / t_min).powf(-2.0 / 3.0) * exponent.exp());
     }
     if !(t_min..=t_max).contains(&ion_temperature_kev) {
         return Err(value_error(&format!(
