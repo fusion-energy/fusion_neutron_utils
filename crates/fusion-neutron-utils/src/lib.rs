@@ -15,6 +15,7 @@
 //! ```
 
 mod peak;
+mod profile;
 mod rates;
 mod reactivity;
 mod tt_data;
@@ -23,7 +24,11 @@ mod tt_spectrum;
 use std::fmt;
 
 pub use peak::neutron_energy_mean_and_std_dev;
-pub use rates::{mean_neutron_energy, neutron_rate_from_fusion_power, relative_neutron_rates, relative_reaction_rates};
+pub use profile::Profile;
+pub use rates::{
+    mean_neutron_energy, neutron_emission_density, neutron_rate_from_fusion_power, reaction_rate_density,
+    relative_neutron_rates, relative_reaction_rates,
+};
 pub use reactivity::reactivity;
 pub use tt_spectrum::{tt_neutron_energy_grid, tt_neutron_energy_spectrum};
 

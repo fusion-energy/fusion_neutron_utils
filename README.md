@@ -11,6 +11,7 @@ This package accurately calculates the neutron energies and distributions by acc
 - energy released and neutrons emitted per reaction (Q-values)
 - neutron emission rate for a fusion power, used to normalise OpenMC tallies
 - mean energy of all emitted neutrons for a D/T fuel mix
+- ion density and temperature profiles, and the reactions and neutrons per m^3 per second they give
 
 A Python :snake: package with a Rust :crab: backend, which can also be [used from Rust](#use-from-rust).
 
@@ -26,7 +27,7 @@ pip install fusion_neutron_utils
 
 ## Usage
 
-The functions take a single ion temperature and return Python floats or lists, except `reactivity`, which also takes an array of ion temperatures. Temperatures default to eV and energies to eV, use the `temperature_units` and `neutron_energy_units` arguments to change these. See the [Reference](#reference) section for all accepted values.
+The functions take a single ion temperature and return Python floats or lists, except `reactivity`, `plasma_profile`, `reaction_rate_density` and `neutron_emission_density`, which also take arrays. Temperatures default to eV and energies to eV, use the `temperature_units` and `neutron_energy_units` arguments to change these. See the [Reference](#reference) section for all accepted values.
 
 ### Neutron energy for D+T and D+D
 
@@ -191,9 +192,34 @@ mean_neutron_energy(
 >>>13.999459128872088
 ```
 
+### Plasma profiles and neutron emission density
+
+`plasma_profile` gives an ion density or ion temperature against normalised radius, which is 0 on the magnetic axis and 1 at the plasma edge. With a centre and a peaking factor it is the parabolic profile of low confinement mode (L). Adding a pedestal gives the profile of high (H) and advanced (A) confinement mode. The profiles are those of [Fausser et al.](https://doi.org/10.1016/j.fusengdes.2012.02.025)
+
+`neutron_emission_density` then gives the neutrons per m^3 per second from the DT, DD (n+He3), DD (p+T) and TT reactions, in that order. `reaction_rate_density` gives the reactions instead of the neutrons.
+
+```python
+import numpy as np
+from fusion_neutron_utils import neutron_emission_density, plasma_profile
+
+radius = np.linspace(0, 1, 5)
+ion_density = plasma_profile(
+    radius, centre=1.09e20, peaking_factor=1, pedestal_radius=0.8, pedestal=1.09e20, separatrix=3e19
+)
+ion_temperature = plasma_profile(
+    radius, centre=45.9, peaking_factor=8.06, beta=6, pedestal_radius=0.8, pedestal=6.09, separatrix=0.1
+)
+dt, dd, _, tt = neutron_emission_density(ion_density, ion_temperature, temperature_units='keV')
+dt
+>>>array([2.50751158e+18, 2.50217431e+18, 2.00255127e+18, 7.98497625e+16,
+       6.12811279e+02])
+```
+
+These depend on the radius only, so they go with any shape of plasma that has nested flux surfaces.
+
 ### Comparing fuel mixes and temperatures
 
-Apart from `reactivity`, the functions take a single temperature and fuel composition, so loop to compare several. The share of neutrons from D+D grows quickly as the fuel becomes deuterium rich:
+Apart from `reactivity` and the functions for plasma profiles, the functions take a single temperature and fuel composition, so loop to compare several. The share of neutrons from D+D grows quickly as the fuel becomes deuterium rich:
 
 ```python
 from fusion_neutron_utils import relative_neutron_rates

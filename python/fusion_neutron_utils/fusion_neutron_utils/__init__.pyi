@@ -9,11 +9,14 @@ import typing
 __all__ = [
     "fusion_energy_per_reaction",
     "mean_neutron_energy",
+    "neutron_emission_density",
     "neutron_energy_grid",
     "neutron_energy_mean_and_std_dev",
     "neutron_energy_spectrum",
     "neutron_rate_from_fusion_power",
     "neutrons_per_reaction",
+    "plasma_profile",
+    "reaction_rate_density",
     "reactivity",
     "relative_neutron_rates",
     "relative_reaction_rates",
@@ -65,6 +68,36 @@ def mean_neutron_energy(ion_temperature: builtins.float, temperature_units: typi
     -------
     float
         The mean neutron energy.
+    """
+
+def neutron_emission_density(ion_density: float | collections.abc.Sequence[float] | numpy.typing.NDArray[numpy.floating | numpy.integer], ion_temperature: float | collections.abc.Sequence[float] | numpy.typing.NDArray[numpy.floating | numpy.integer], temperature_units: typing.Optional[builtins.str] = None, deuterium_fraction: typing.Optional[builtins.float] = None, tritium_fraction: typing.Optional[builtins.float] = None, equation: typing.Optional[builtins.str] = None) -> numpy.typing.NDArray[numpy.float64]:
+    r"""
+    Neutrons emitted per m^3 per second by each reaction.
+    
+    This counts neutrons, so D+D=p+T has none and each T+T=2n+a reaction has two.
+    
+    Parameters
+    ----------
+    ion_density : float or array_like
+        The density of all fuel ions in m^-3.
+    ion_temperature : float or array_like
+        The ion temperature. The emission is zero where it is zero, which it is at
+        the edge of a parabolic profile.
+    temperature_units : str, optional
+        The units of the ion temperature. Default is 'eV'.
+    deuterium_fraction : float, optional
+        The fraction of fuel ions that are deuterium. Default is 0.5.
+    tritium_fraction : float, optional
+        The fraction of fuel ions that are tritium. Default is 0.5.
+    equation : str, optional
+        The equation used for the D+T reactivity, 'Bosch-Hale' or
+        'Sadler-Van Belle'. Default is 'Bosch-Hale'.
+    
+    Returns
+    -------
+    numpy.ndarray
+        The neutrons from DT, DD (n+He3), DD (p+T) and TT in that order along the
+        first axis. The other axes are those of ion_density and ion_temperature.
     """
 
 def neutron_energy_grid(ion_temperature: builtins.float, temperature_units: typing.Optional[builtins.str] = None, neutron_energy_units: typing.Optional[builtins.str] = None, reaction: typing.Optional[builtins.str] = None, num_points: builtins.int = 200) -> builtins.list[builtins.float]:
@@ -196,6 +229,85 @@ def neutrons_per_reaction(reaction: builtins.str) -> builtins.int:
     -------
     int
         1 for D+T=n+a and D+D=n+He3, 0 for D+D=p+T and 2 for T+T=2n+a.
+    """
+
+@typing.overload
+def plasma_profile(radius: collections.abc.Sequence[float] | numpy.typing.NDArray[numpy.floating | numpy.integer], centre: builtins.float, peaking_factor: builtins.float, beta: builtins.float = 2, pedestal_radius: typing.Optional[builtins.float] = None, pedestal: typing.Optional[builtins.float] = None, separatrix: typing.Optional[builtins.float] = None) -> numpy.typing.NDArray[numpy.float64]: ...
+
+@typing.overload
+def plasma_profile(radius: builtins.float, centre: builtins.float, peaking_factor: builtins.float, beta: builtins.float = 2.0, pedestal_radius: typing.Optional[builtins.float] = None, pedestal: typing.Optional[builtins.float] = None, separatrix: typing.Optional[builtins.float] = None) -> builtins.float:
+    r"""
+    Ion density or ion temperature at a normalised radius in a plasma.
+    
+    With only the first arguments this is the parabolic profile of low
+    confinement mode (L), which is zero at the plasma edge:
+    
+        centre * (1 - radius^2)^peaking_factor
+    
+    With pedestal_radius, pedestal and separatrix this is the profile of high (H)
+    and advanced (A) confinement mode. Inside the pedestal radius it is
+    
+        pedestal + (centre - pedestal) * (1 - (radius / pedestal_radius)^beta)^peaking_factor
+    
+    and outside it is a straight line from pedestal to separatrix.
+    
+    Parameters
+    ----------
+    radius : float or array_like
+        The normalised radius, 0 on the magnetic axis and 1 at the plasma edge,
+        or a list or numpy array of them.
+    centre : float
+        The value on the magnetic axis, in any units. The value that is returned
+        has the same units, which pedestal and separatrix must have too.
+    peaking_factor : float
+        How peaked the profile is.
+    beta : float, optional
+        The exponent of the radius inside the pedestal, 2 for an ion density.
+        Default is 2.
+    pedestal_radius : float, optional
+        The normalised radius of the pedestal, between 0 and 1.
+    pedestal : float, optional
+        The value at the pedestal radius.
+    separatrix : float, optional
+        The value at the plasma edge.
+    
+    Returns
+    -------
+    float or numpy.ndarray
+        The density or temperature. A float for a single radius, otherwise an
+        array with the shape of radius.
+    
+    Source:
+    C. Fausser et al., "Tokamak D-T neutron source models for different plasma
+    physics confinement modes", Fusion Eng. Des. 87, 787 (2012)
+    """
+
+def reaction_rate_density(ion_density: float | collections.abc.Sequence[float] | numpy.typing.NDArray[numpy.floating | numpy.integer], ion_temperature: float | collections.abc.Sequence[float] | numpy.typing.NDArray[numpy.floating | numpy.integer], temperature_units: typing.Optional[builtins.str] = None, deuterium_fraction: typing.Optional[builtins.float] = None, tritium_fraction: typing.Optional[builtins.float] = None, equation: typing.Optional[builtins.str] = None) -> numpy.typing.NDArray[numpy.float64]:
+    r"""
+    Fusion reactions per m^3 per second for each reaction.
+    
+    Parameters
+    ----------
+    ion_density : float or array_like
+        The density of all fuel ions in m^-3.
+    ion_temperature : float or array_like
+        The ion temperature. The rates are zero where it is zero, which it is at
+        the edge of a parabolic profile.
+    temperature_units : str, optional
+        The units of the ion temperature. Default is 'eV'.
+    deuterium_fraction : float, optional
+        The fraction of fuel ions that are deuterium. Default is 0.5.
+    tritium_fraction : float, optional
+        The fraction of fuel ions that are tritium. Default is 0.5.
+    equation : str, optional
+        The equation used for the D+T reactivity, 'Bosch-Hale' or
+        'Sadler-Van Belle'. Default is 'Bosch-Hale'.
+    
+    Returns
+    -------
+    numpy.ndarray
+        The rates of DT, DD (n+He3), DD (p+T) and TT in that order along the first
+        axis. The other axes are those of ion_density and ion_temperature.
     """
 
 @typing.overload

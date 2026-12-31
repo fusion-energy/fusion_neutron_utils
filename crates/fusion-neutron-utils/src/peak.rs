@@ -7,7 +7,11 @@ use crate::{ion_temperature_in_kev, Error, Reaction};
 /// (1998): Table III for ion temperatures up to 40 keV and Table IV above, which
 /// is fitted up to 100 keV.
 pub fn neutron_energy_mean_and_std_dev(ion_temperature: f64, reaction: Reaction) -> Result<(f64, f64), Error> {
-    // The energy at zero temperature in keV and the width coefficient in keV^(1/2),
+    // The energy at zero temperature in keV, which is (M^2 + m_n^2 - m^2) / (2 M) - m_n
+    // where M is the mass of both reactants and m that of the other product. The masses
+    // are the CODATA 2018 ones of the bare nuclei. Taking only the electron masses off
+    // the atomic masses gives 0.04 keV more, as it ignores the electron binding energies.
+    // Then the width coefficient in keV^(1/2),
     // Table III a_1 to a_4 for the mean and then for the width, and
     // Table IV a_5 and a_6 for the mean and then for the width
     let (mean_at_zero, w_0, [mean_low, width_low], [mean_high, width_high]) = match reaction {

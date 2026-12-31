@@ -1,7 +1,7 @@
 use fusion_neutron_utils::{
-    mean_neutron_energy, neutron_energy_mean_and_std_dev, neutron_rate_from_fusion_power, reactivity,
-    relative_neutron_rates, relative_reaction_rates, tt_neutron_energy_grid, tt_neutron_energy_spectrum, Equation,
-    Reaction,
+    mean_neutron_energy, neutron_emission_density, neutron_energy_mean_and_std_dev, neutron_rate_from_fusion_power,
+    reaction_rate_density, reactivity, relative_neutron_rates, relative_reaction_rates, tt_neutron_energy_grid,
+    tt_neutron_energy_spectrum, Equation, Profile, Reaction,
 };
 
 fn assert_close(value: f64, expected: f64, relative: f64) {
@@ -91,4 +91,76 @@ fn neutrons_from_a_megawatt_of_tritium() {
     assert_close(rate, 2.0 * 1e6 / joules_per_reaction, 1e-12);
     let mean = mean_neutron_energy(10e3, 1.0, 0.0, None).unwrap();
     assert_close(mean, neutron_energy_mean_and_std_dev(10e3, Reaction::DDn).unwrap().0, 1e-12);
+}
+
+/// Two body kinematics with the CODATA 2018 masses of the bare nuclei in u.
+#[test]
+fn cold_plasma_energies_follow_from_the_masses() {
+    let ev_per_u = 931_494_102.42;
+    let [neutron, deuteron, triton, helion, alpha] =
+        [1.00866491595, 2.013553212745, 3.01550071621, 3.014932247175, 4.001506179127];
+    for (reaction, reactants, product) in
+        [(Reaction::DT, deuteron + triton, alpha), (Reaction::DDn, 2.0 * deuteron, helion)]
+    {
+        let released = reactants - neutron - product;
+        let expected = released * (released + 2.0 * product) / (2.0 * reactants) * ev_per_u;
+        // The fit's shift is below 0.01 eV at this temperature
+        let (mean, _) = neutron_energy_mean_and_std_dev(1e-5, reaction).unwrap();
+        assert!((mean - expected).abs() < 0.1, "{reaction:?}: {mean} eV is not {expected} eV");
+    }
+}
+
+#[test]
+fn profiles_have_their_named_values() {
+    let parabola = Profile::parabolic(8.0, 1.0).unwrap();
+    assert_eq!([0.0, 0.5, 1.0].map(|r| parabola.at(r).unwrap()), [8.0, 6.0, 0.0]);
+
+    let temperature = Profile::pedestal(45.9e3, 8.06, 6.0, 0.8, 6.09e3, 100.0).unwrap();
+    assert_close(temperature.at(0.0).unwrap(), 45.9e3, 1e-12);
+    assert_close(temperature.at(0.8).unwrap(), 6.09e3, 1e-12);
+    assert_close(temperature.at(0.9).unwrap(), 0.5 * (6.09e3 + 100.0), 1e-12);
+    assert_close(temperature.at(1.0).unwrap(), 100.0, 1e-12);
+    let half_way = 6.09e3 + (45.9e3 - 6.09e3) * (1.0 - 0.5f64.powi(6)).powf(8.06);
+    assert_close(temperature.at(0.4).unwrap(), half_way, 1e-12);
+
+    // The two parts meet
+    assert_close(temperature.at(0.8 - 1e-9).unwrap(), 6.09e3, 1e-6);
+}
+
+#[test]
+fn profiles_without_an_answer_are_refused() {
+    let profile = Profile::parabolic(1.0, 1.0).unwrap();
+    for radius in [-0.1, 1.1, f64::NAN] {
+        assert!(profile.at(radius).is_err());
+    }
+    assert!(Profile::parabolic(-1.0, 1.0).is_err());
+    assert!(Profile::parabolic(1.0, f64::NAN).is_err());
+    for (beta, pedestal_radius) in [(0.0, 0.8), (2.0, 0.0), (2.0, 1.0), (2.0, 200.0)] {
+        assert!(Profile::pedestal(2.0, 1.0, beta, pedestal_radius, 1.0, 0.1).is_err());
+    }
+}
+
+#[test]
+fn rate_densities_count_pairs_of_ions() {
+    let (density, temperature) = (1e20, 15e3);
+    let sigma_v = Reaction::ALL.map(|reaction| reactivity(temperature, reaction, None).unwrap());
+    let rates = reaction_rate_density(density, temperature, 0.6, 0.4, None).unwrap();
+    for (rate, pairs) in rates.iter().zip([0.6 * 0.4 * sigma_v[0], 0.18 * sigma_v[1], 0.18 * sigma_v[2], 0.08 * sigma_v[3]]) {
+        assert_close(*rate, pairs * density * density, 1e-12);
+    }
+    let neutrons = neutron_emission_density(density, temperature, 0.6, 0.4, None).unwrap();
+    assert_eq!(neutrons, [rates[0], rates[1], 0.0, 2.0 * rates[3]]);
+
+    // The shares of each reaction are those of the density free functions
+    let total: f64 = neutrons.iter().sum();
+    let shares = relative_neutron_rates(temperature, 0.6, 0.4, None).unwrap();
+    for (rate, share) in neutrons.iter().zip(shares).filter(|(_, share)| *share > 0.0) {
+        assert_close(rate / total, share, 1e-12);
+    }
+
+    // The edge of a parabolic profile is cold and empty
+    assert_eq!(neutron_emission_density(0.0, 0.0, 0.5, 0.5, None).unwrap(), [0.0; 4]);
+    assert!(neutron_emission_density(-1.0, temperature, 0.5, 0.5, None).is_err());
+    assert!(neutron_emission_density(density, -1.0, 0.5, 0.5, None).is_err());
+    assert!(neutron_emission_density(density, temperature, 0.5, 0.6, None).is_err());
 }
