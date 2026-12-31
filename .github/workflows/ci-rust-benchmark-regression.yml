@@ -20,14 +20,17 @@ jobs:
       - name: Set up Rust
         run: rustup update stable && rustup default stable
 
+      # Cargo would take a checkout inside this workspace's folder for a part of it
       - name: Benchmark main baseline
-        working-directory: baseline
-        run: cargo bench --bench benchmark -- --sample-size 10 --save-baseline main
+        run: |
+          mv baseline "$RUNNER_TEMP/baseline"
+          cd "$RUNNER_TEMP/baseline"
+          cargo bench --bench benchmark -- --sample-size 10 --save-baseline main
 
       - name: Copy baseline data into current workspace
         run: |
           mkdir -p target
-          cp -R baseline/target/criterion target/
+          cp -R "$RUNNER_TEMP/baseline/target/criterion" target/
 
       - name: Benchmark current branch against main baseline
         run: cargo bench --bench benchmark -- --sample-size 10 --baseline main

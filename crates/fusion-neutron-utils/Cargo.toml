@@ -1,0 +1,17 @@
+[package]
+name = "fusion-neutron-utils"
+version.workspace = true
+edition = "2021"
+description = "Neutron energies, spectra, reactivities and emission rates for D+T, D+D and T+T fusion"
+license = "MIT"
+repository = "https://github.com/fusion-energy/fusion_neutron_utils"
+readme = "../../README.md"
+keywords = ["fusion", "neutron", "plasma", "reactivity", "spectrum"]
+categories = ["science"]
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }
+
+[[bench]]
+name = "benchmark"
+harness = false
