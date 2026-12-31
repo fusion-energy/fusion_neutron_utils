@@ -241,14 +241,11 @@ def plasma_profile(radius: builtins.float, centre: builtins.float, peaking_facto
     
     With only the first arguments this is the parabolic profile of low
     confinement mode (L), which is zero at the plasma edge:
-    
-        centre * (1 - radius^2)^peaking_factor
+    centre * (1 - radius^2)^peaking_factor
     
     With pedestal_radius, pedestal and separatrix this is the profile of high (H)
     and advanced (A) confinement mode. Inside the pedestal radius it is
-    
-        pedestal + (centre - pedestal) * (1 - (radius / pedestal_radius)^beta)^peaking_factor
-    
+    pedestal + (centre - pedestal) * (1 - (radius / pedestal_radius)^beta)^peaking_factor
     and outside it is a straight line from pedestal to separatrix.
     
     Parameters
