@@ -346,6 +346,7 @@ The neutron rate depends on the ion temperature and fuel composition through the
 ### Validity
 
 - The Bosch-Hale parametrization is fitted for ion temperatures of 0.2 keV to 100 keV. Outside this range it is an extrapolation. The D+D=n+He3 fit breaks down at about 965 keV, and from there `reactivity` for D+D=n+He3 and the functions that combine all four reactions raise a `ValueError`.
+- The Ballabio fits for the D+T and D+D neutron energies cover ion temperatures up to 100 keV. Above that they are an extrapolation.
 - The T+T reactivity is tabulated from 0.1 keV to 1000 keV. Below 0.1 keV it is extrapolated from the first table point with the Gamow form, T^(-2/3) exp(-21.519 / T^(1/3)) with T in keV. Above 1000 keV `reactivity` for T+T raises a `ValueError`, and so do the functions that combine all four reactions (`relative_reaction_rates`, `relative_neutron_rates`, `neutron_rate_from_fusion_power` and `mean_neutron_energy`).
 - Invalid reactions, units, equations, fractions and non-positive or non-finite temperatures raise a `ValueError`.
 

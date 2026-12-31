@@ -1,4 +1,4 @@
-from pytest import approx
+from pytest import approx, mark
 
 from fusion_neutron_utils import neutron_energy_mean_and_std_dev
 
@@ -105,3 +105,29 @@ def test_non_positive_temperature_raises():
     for ion_temperature in (0.0, -10e3):
         with pytest.raises(ValueError, match="positive"):
             neutron_energy_mean_and_std_dev(ion_temperature, reaction='D+T=n+a')
+
+
+@mark.parametrize(
+    "reaction, ion_temperature_kev, mean_shift_kev, std_dev_kev",
+    [
+        # a_5 + a_6 T and w_0 (1 + b_5 + b_6 T) sqrt(T) / 2.35482 with the coefficients
+        # of Table IV in Ballabio et al. 1998
+        ("D+T=n+a", 50, 83.8615, 534.9331),
+        ("D+T=n+a", 100, 129.952, 758.7491),
+        ("D+D=n+He3", 50, 125.850, 260.2709),
+        ("D+D=n+He3", 100, 233.475, 382.6676),
+    ],
+)
+def test_fit_above_40_kev(reaction, ion_temperature_kev, mean_shift_kev, std_dev_kev):
+    mean_at_zero = {"D+T=n+a": 14028.3947, "D+D=n+He3": 2448.6859}[reaction]
+    mean, std_dev = neutron_energy_mean_and_std_dev(ion_temperature_kev, "keV", "keV", reaction)
+    assert mean - mean_at_zero == approx(mean_shift_kev, abs=1e-3)
+    assert std_dev == approx(std_dev_kev, abs=1e-3)
+
+
+@mark.parametrize("reaction", ["D+T=n+a", "D+D=n+He3"])
+def test_fits_meet_at_40_kev(reaction):
+    below = neutron_energy_mean_and_std_dev(40, "keV", "keV", reaction)
+    above = neutron_energy_mean_and_std_dev(40.0001, "keV", "keV", reaction)
+    assert above[0] == approx(below[0], abs=0.3)
+    assert above[1] == approx(below[1], rel=5e-4)

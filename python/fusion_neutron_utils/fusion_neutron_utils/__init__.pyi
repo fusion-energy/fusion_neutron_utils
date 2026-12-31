@@ -98,7 +98,27 @@ def neutron_energy_grid(ion_temperature: builtins.float, temperature_units: typi
 
 def neutron_energy_mean_and_std_dev(ion_temperature: builtins.float, temperature_units: typing.Optional[builtins.str] = None, neutron_energy_units: typing.Optional[builtins.str] = None, reaction: typing.Optional[builtins.str] = None) -> tuple[builtins.float, builtins.float]:
     r"""
-    Calculate the average neutron energy for a given ion temperature and reaction.
+    Mean and standard deviation of the neutron energy for D+T=n+a or D+D=n+He3.
+    
+    Uses the interpolation formulas of Ballabio et al., Nucl. Fusion 38, 1723
+    (1998): Table III for ion temperatures up to 40 keV and Table IV above, which
+    is fitted up to 100 keV. For T+T use neutron_energy_spectrum.
+    
+    Parameters
+    ----------
+    ion_temperature : float
+        The ion temperature.
+    temperature_units : str, optional
+        The units of the ion temperature. Default is 'eV'.
+    neutron_energy_units : str, optional
+        The units of the returned energies. Default is 'eV'.
+    reaction : str, optional
+        Either 'D+T=n+a' or 'D+D=n+He3'. Default is 'D+T=n+a'.
+    
+    Returns
+    -------
+    Tuple[float, float]
+        The mean and the standard deviation of the neutron energy.
     """
 
 def neutron_energy_spectrum(energies: collections.abc.Sequence[float] | numpy.typing.NDArray[numpy.floating | numpy.integer], ion_temperature: builtins.float, temperature_units: typing.Optional[builtins.str] = None, neutron_energy_units: typing.Optional[builtins.str] = None, reaction: typing.Optional[builtins.str] = None) -> builtins.list[builtins.float]:
