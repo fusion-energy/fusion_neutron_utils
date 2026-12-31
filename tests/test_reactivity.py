@@ -1,4 +1,4 @@
-from pytest import approx, mark
+from pytest import approx, mark, raises
 
 from fusion_neutron_utils import reactivity, relative_reaction_rates
 
@@ -50,3 +50,17 @@ def test_relative_reaction_rates_ratio():
     assert dt + dd_n + dd_p + tt == approx(1.0)
     assert dd_n / dt == approx(0.5 * 6.023e-19 / 1.136e-16, rel=1e-3, abs=0)
     assert dd_p / dt == approx(0.5 * 5.781e-19 / 1.136e-16, rel=1e-3, abs=0)
+
+
+@mark.parametrize("ion_temperature_kev", [970, 2000, 3000])
+def test_dd_reactivity_raises_where_the_fit_breaks_down(ion_temperature_kev):
+    # The fit has a pole at about 965 keV. Above it the result is NaN, then finite but meaningless
+    with raises(ValueError, match="breaks down"):
+        reactivity(ion_temperature_kev, "keV", "m^3/s", "D+D=n+He3")
+    with raises(ValueError):
+        relative_reaction_rates(ion_temperature_kev, "keV")
+
+
+def test_dt_reactivity_unaffected_by_the_dd_fit_limit():
+    assert reactivity(2000, "keV", "m^3/s", "D+T=n+a") > 0
+    assert reactivity(2000, "keV", "m^3/s", "D+D=p+T") > 0
