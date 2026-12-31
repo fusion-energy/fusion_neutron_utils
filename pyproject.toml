@@ -1,26 +1,45 @@
 [build-system]
-requires = ["maturin>=1.7,<2.0"]
+requires = ["maturin>=1.10.2,<2.0"]
 build-backend = "maturin"
 
 [project]
 name = "fusion_neutron_utils"
-requires-python = ">=3.10"
-classifiers = [
-    "Programming Language :: Rust",
-    "Programming Language :: Python :: Implementation :: CPython",
-    "Programming Language :: Python :: Implementation :: PyPy",
-]
 dynamic = ["version"]
-[tool.maturin]
-module-name = "fusion_neutron_utils.fusion_neutron_utils"
-python-source = "python"
-features = ["pyo3/extension-module"]
+description = "Neutron energies, spectra, reactivities and emission rates for D+T, D+D and T+T fusion"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Jonathan Shimwell" }]
+requires-python = ">=3.10"
+keywords = ["fusion", "neutron", "plasma", "reactivity", "spectrum", "openmc"]
+classifiers = [
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Source = "https://github.com/fusion-energy/fusion_neutron_utils"
+Issues = "https://github.com/fusion-energy/fusion_neutron_utils/issues"
 
 [project.optional-dependencies]
 tests = ["pytest", "numpy"]
 lint = ["ruff"]
 types = ["mypy"]
 
+[tool.maturin]
+module-name = "fusion_neutron_utils.fusion_neutron_utils"
+python-source = "python"
 
 [tool.ruff]
 src = ["python"]
