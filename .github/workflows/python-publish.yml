@@ -1,5 +1,5 @@
 # Based on the output of maturin generate-ci (maturin v1.17.3), with these changes:
-# - the check-version job, so that a tag cannot publish wheels of another version
+# - publishing a GitHub release publishes to PyPI, and the release's tag sets the version
 # - both macos targets are built in one job, as macos runners are often in short supply
 # - no free-threaded wheels, so there is one abi3 wheel per platform
 #
@@ -9,30 +9,50 @@ on:
   push:
     branches:
       - main
-      - master
-    tags:
-      - '*'
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      version:
+        description: >-
+          Build at this version (X.Y.Z), as a release tagged with it would. Empty
+          builds at the version in Cargo.toml. A dispatch never publishes.
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
-  check-version:
+  # The release's tag, X.Y.Z or vX.Y.Z, sets the version: each job writes it into
+  # Cargo.toml (scripts/set_version.py). The version committed there is only what
+  # a build of anything else reports.
+  version:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v6
-      - name: Check that the tag matches the version in Cargo.toml
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Read the version from the release tag
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          DISPATCHED: ${{ inputs.version }}
         run: |
-          version=$(grep -m1 '^version' Cargo.toml | cut -d '"' -f 2)
-          if [ "$GITHUB_REF_NAME" != "$version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
-            exit 1
+          set -euo pipefail
+          requested="${TAG:-$DISPATCHED}"
+          if [ -z "$requested" ]; then
+            echo "No release tag or version given, building at the version in Cargo.toml."
+            echo "version=" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          version="$(python3 scripts/set_version.py "$requested")"
+          echo "Building $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   linux:
+    needs: version
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       fail-fast: false
@@ -56,12 +76,16 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: 3.x
+      - name: Set the release version
+        if: needs.version.outputs.version != ''
+        shell: bash
+        run: python scripts/set_version.py "${{ needs.version.outputs.version }}"
       - name: Build wheels
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.platform.target }}
           args: --release --out dist
-          sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          sccache: ${{ github.event_name != 'release' }}
           manylinux: auto
       - name: Upload wheels
         uses: actions/upload-artifact@v6
@@ -70,6 +94,7 @@ jobs:
           path: dist
 
   windows:
+    needs: version
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       matrix:
@@ -84,12 +109,16 @@ jobs:
         with:
           python-version: 3.x
           architecture: ${{ matrix.platform.target }}
+      - name: Set the release version
+        if: needs.version.outputs.version != ''
+        shell: bash
+        run: python scripts/set_version.py "${{ needs.version.outputs.version }}"
       - name: Build wheels
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.platform.target }}
           args: --release --out dist
-          sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          sccache: ${{ github.event_name != 'release' }}
       - name: Upload wheels
         uses: actions/upload-artifact@v6
         with:
@@ -97,24 +126,29 @@ jobs:
           path: dist
 
   macos:
+    needs: version
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: 3.x
+      - name: Set the release version
+        if: needs.version.outputs.version != ''
+        shell: bash
+        run: python scripts/set_version.py "${{ needs.version.outputs.version }}"
       - name: Build aarch64 wheel
         uses: PyO3/maturin-action@v1
         with:
           target: aarch64
           args: --release --out dist
-          sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          sccache: ${{ github.event_name != 'release' }}
       - name: Build x86_64 wheel
         uses: PyO3/maturin-action@v1
         with:
           target: x86_64
           args: --release --out dist
-          sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          sccache: ${{ github.event_name != 'release' }}
       - name: Upload wheels
         uses: actions/upload-artifact@v6
         with:
@@ -122,9 +156,14 @@ jobs:
           path: dist
 
   sdist:
+    needs: version
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Set the release version
+        if: needs.version.outputs.version != ''
+        shell: bash
+        run: python3 scripts/set_version.py "${{ needs.version.outputs.version }}"
       - name: Build sdist
         uses: PyO3/maturin-action@v1
         with:
@@ -139,8 +178,8 @@ jobs:
   release:
     name: Release
     runs-on: ubuntu-latest
-    if: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
-    needs: [check-version, linux, windows, macos, sdist]
+    if: github.event_name == 'release'
+    needs: [version, linux, windows, macos, sdist]
     permissions:
       # Used to sign the release artifacts
       id-token: write
@@ -148,15 +187,27 @@ jobs:
       attestations: write
     steps:
       - uses: actions/download-artifact@v7
+      # A pre-release's PEP 440 spelling differs from its tag (0.6.0-rc.1 is
+      # 0.6.0rc1), so only plain X.Y.Z is compared
+      - name: Check that every file has the version of the release
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          ls -l wheels-*/*
+          [[ "$VERSION" == *-* ]] && exit 0
+          for file in wheels-*/*; do
+            case "$(basename "$file")" in
+              "fusion_neutron_utils-$VERSION-"*.whl | "fusion_neutron_utils-$VERSION.tar.gz") ;;
+              *) echo "::error::$file is not version $VERSION"; exit 1 ;;
+            esac
+          done
       - name: Generate artifact attestation
         uses: actions/attest@v4
         with:
           subject-path: 'wheels-*/*'
       - name: Install uv
-        if: ${{ startsWith(github.ref, 'refs/tags/') }}
         uses: astral-sh/setup-uv@v7
       - name: Publish to PyPI
-        if: ${{ startsWith(github.ref, 'refs/tags/') }}
         run: uv publish 'wheels-*/*'
         env:
           UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_TOKEN }}

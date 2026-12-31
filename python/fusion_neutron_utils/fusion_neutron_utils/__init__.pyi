@@ -9,6 +9,7 @@ import typing
 __all__ = [
     "fusion_energy_per_reaction",
     "mean_neutron_energy",
+    "neutron_energy_grid",
     "neutron_energy_mean_and_std_dev",
     "neutron_energy_spectrum",
     "neutron_rate_from_fusion_power",
@@ -64,6 +65,35 @@ def mean_neutron_energy(ion_temperature: builtins.float, temperature_units: typi
     -------
     float
         The mean neutron energy.
+    """
+
+def neutron_energy_grid(ion_temperature: builtins.float, temperature_units: typing.Optional[builtins.str] = None, neutron_energy_units: typing.Optional[builtins.str] = None, reaction: typing.Optional[builtins.str] = None, num_points: builtins.int = 200) -> builtins.list[builtins.float]:
+    r"""
+    Neutron energies at which to tabulate the T+T=2n+a spectrum.
+    
+    The points are closest together where the spectrum curves the most, so that
+    linear interpolation between them follows the spectrum with few points. With
+    200 points the interpolated spectrum is within 0.1% of the peak, for ion
+    temperatures from 0.1 keV to 100 keV. Pass the energies to
+    neutron_energy_spectrum.
+    
+    Parameters
+    ----------
+    ion_temperature : float
+        The ion temperature.
+    temperature_units : str, optional
+        The units of the ion temperature. Default is 'eV'.
+    neutron_energy_units : str, optional
+        The units of the returned energies. Default is 'eV'.
+    reaction : str, optional
+        Only 'T+T=2n+a' is supported. Default is 'T+T=2n+a'.
+    num_points : int, optional
+        The number of energies, at least 2. Default is 200.
+    
+    Returns
+    -------
+    List[float]
+        Increasing energies from 1 eV to the end of the spectrum.
     """
 
 def neutron_energy_mean_and_std_dev(ion_temperature: builtins.float, temperature_units: typing.Optional[builtins.str] = None, neutron_energy_units: typing.Optional[builtins.str] = None, reaction: typing.Optional[builtins.str] = None) -> tuple[builtins.float, builtins.float]:
@@ -148,6 +178,10 @@ def neutrons_per_reaction(reaction: builtins.str) -> builtins.int:
         1 for D+T=n+a and D+D=n+He3, 0 for D+D=p+T and 2 for T+T=2n+a.
     """
 
+@typing.overload
+def reactivity(ion_temperature: collections.abc.Sequence[float] | numpy.typing.NDArray[numpy.floating | numpy.integer], temperature_units: typing.Optional[str] = None, reactivity_units: typing.Optional[str] = None, reaction: typing.Optional[str] = None, equation: typing.Optional[str] = None) -> numpy.typing.NDArray[numpy.float64]: ...
+
+@typing.overload
 def reactivity(ion_temperature: builtins.float, temperature_units: typing.Optional[builtins.str] = None, reactivity_units: typing.Optional[builtins.str] = None, reaction: typing.Optional[builtins.str] = None, equation: typing.Optional[builtins.str] = None) -> builtins.float:
     r"""
     Thermal reactivity <sigma v> assuming a Maxwellian ion temperature distribution.
@@ -160,8 +194,8 @@ def reactivity(ion_temperature: builtins.float, temperature_units: typing.Option
     
     Parameters
     ----------
-    ion_temperature : float
-        The ion temperature.
+    ion_temperature : float or array_like
+        The ion temperature, or a list or numpy array of them.
     temperature_units : str, optional
         The units of the ion temperature. Default is 'eV'.
     reactivity_units : str, optional
@@ -174,8 +208,9 @@ def reactivity(ion_temperature: builtins.float, temperature_units: typing.Option
     
     Returns
     -------
-    float
-        The thermal reactivity.
+    float or numpy.ndarray
+        The thermal reactivity. A float for a single ion temperature, otherwise
+        an array with the shape of ion_temperature.
     
     Source:
     Sec. 5.2, Eqn. (12) - (14), Table VII in
