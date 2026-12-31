@@ -281,7 +281,6 @@ def test_tt_spectrum_energy_units():
 # NOTE AdrGos: Known issues, written as the behavior we want. strict=True makes the
 # suite flag them as soon as the code is fixed so the marker can be removed.
 
-@mark.xfail(strict=True, reason="ion_temperature <= 0.0 is False for NaN and inf, so they pass validation")
 @mark.parametrize("bad_temperature", [float("nan"), float("inf")])
 @mark.parametrize(
     "function",

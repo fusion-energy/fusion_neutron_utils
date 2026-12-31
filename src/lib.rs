@@ -23,8 +23,8 @@ fn neutron_energy_mean_and_std_dev(
     };
 
     let ion_temperature_kev: f64 = scale_temperature_units_to_kev(ion_temperature, temperature_units)?; // Ballabio equation accepts KeV units
-    if ion_temperature_kev <= 0.0 {
-        return Err(value_error("Ion temperature must be positive and non-zero"));
+    if !(ion_temperature_kev > 0.0 && ion_temperature_kev.is_finite()) {
+        return Err(value_error("Ion temperature must be positive, non-zero and finite"));
     }
 
     // units of mean_delta are in put into ev with the 1000 multiplication
@@ -96,8 +96,8 @@ fn reactivity(
     equation: Option<&str>,
 ) -> PyResult<f64> {
 
-    if ion_temperature <= 0.0 {
-        return Err(PyErr::new::<pyo3::exceptions::PyValueError, _>("Ion temperature must be positive and non-zero"));
+    if !(ion_temperature > 0.0 && ion_temperature.is_finite()) {
+        return Err(PyErr::new::<pyo3::exceptions::PyValueError, _>("Ion temperature must be positive, non-zero and finite"));
     }
 
     let reaction = reaction.unwrap_or("D+T=n+a");
@@ -291,7 +291,16 @@ fn tt_reactivity(ion_temperature_kev: f64) -> PyResult<f64> {
 
 fn bosch_and_hale_equations(c1: f64, c2: f64, c3: f64, c4: f64, c5: f64, c6: f64, c7: f64, gamov: f64, mrc2: f64, ion_temperature_kev: f64) -> Result<f64, PyErr> {
     // Equation 13
-    let theta: f64 = ion_temperature_kev * (1.0 - (ion_temperature_kev * (c2 + ion_temperature_kev * (c4 + ion_temperature_kev * c6))) / (1.0 + ion_temperature_kev * (c3 + ion_temperature_kev * (c5 + ion_temperature_kev * c7)))) .powi(-1);
+    let denominator: f64 = 1.0 + ion_temperature_kev * (c3 + ion_temperature_kev * (c5 + ion_temperature_kev * c7));
+    let theta: f64 = ion_temperature_kev * (1.0 - (ion_temperature_kev * (c2 + ion_temperature_kev * (c4 + ion_temperature_kev * c6))) / denominator) .powi(-1);
+
+    // Both are positive for a physical result. For D+D=n+He3 theta has a pole at about
+    // 965 keV, above which the fit gives NaN or a meaningless value
+    if !(denominator > 0.0 && theta > 0.0) {
+        return Err(value_error(&format!(
+            "The Bosch-Hale fit for this reaction breaks down at {ion_temperature_kev} keV, it is fitted for 0.2 keV to 100 keV"
+        )));
+    }
 
     // Equation 14
     let xi: f64 = (gamov.powi(2) / (4.0 * theta)).powf(1.0 / 3.0);
@@ -346,8 +355,8 @@ fn neutron_energy_spectrum(
         return Err(value_error("Only the 'T+T=2n+a' reaction is supported, use neutron_energy_mean_and_std_dev for 'D+T=n+a' and 'D+D=n+He3'"));
     }
     let ion_temperature_ev = scale_temperature_units_to_kev(ion_temperature, temperature_units)? * 1e3;
-    if ion_temperature_ev <= 0.0 {
-        return Err(value_error("Ion temperature must be positive and non-zero"));
+    if !(ion_temperature_ev > 0.0 && ion_temperature_ev.is_finite()) {
+        return Err(value_error("Ion temperature must be positive, non-zero and finite"));
     }
     // energy of one neutron_energy_unit in eV
     let unit_in_ev = scale_energy_in_kev_to_requested_units(1.0, Some("eV"))? / scale_energy_in_kev_to_requested_units(1.0, neutron_energy_units)?;
