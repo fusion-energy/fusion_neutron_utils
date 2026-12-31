@@ -8,7 +8,27 @@ mod tt_data;
 
 #[gen_stub_pyfunction(module = "fusion_neutron_utils.fusion_neutron_utils")]
 #[pyfunction(signature = (ion_temperature, temperature_units=None, neutron_energy_units=None, reaction=None))]
-/// Calculate the average neutron energy for a given ion temperature and reaction.
+/// Mean and standard deviation of the neutron energy for D+T=n+a or D+D=n+He3.
+///
+/// Uses the interpolation formulas of Ballabio et al., Nucl. Fusion 38, 1723
+/// (1998): Table III for ion temperatures up to 40 keV and Table IV above, which
+/// is fitted up to 100 keV. For T+T use neutron_energy_spectrum.
+///
+/// Parameters
+/// ----------
+/// ion_temperature : float
+///     The ion temperature.
+/// temperature_units : str, optional
+///     The units of the ion temperature. Default is 'eV'.
+/// neutron_energy_units : str, optional
+///     The units of the returned energies. Default is 'eV'.
+/// reaction : str, optional
+///     Either 'D+T=n+a' or 'D+D=n+He3'. Default is 'D+T=n+a'.
+///
+/// Returns
+/// -------
+/// Tuple[float, float]
+///     The mean and the standard deviation of the neutron energy.
 #[pyo3(text_signature = "(ion_temperature, temperature_units='eV', neutron_energy_units='eV', reaction='D+T=n+a')")]
 fn neutron_energy_mean_and_std_dev(
     ion_temperature: f64,
@@ -18,10 +38,10 @@ fn neutron_energy_mean_and_std_dev(
 ) -> PyResult<(f64, f64)> {
     let reaction = reaction.unwrap_or("D+T=n+a");
 
-    // values from Ballabio paper
-    let (a_1, a_2, a_3, a_4, mean) = match reaction {
-        "D+D=n+He3" => (4.69515, -0.040729, 0.47, 0.81844, 2.4486858678216934e6),
-        "D+T=n+a" => (5.30509, 0.0024736, 1.84, 1.3818, 14028394.744466662),
+    // The energy at zero temperature in keV and the width coefficient in keV^(1/2)
+    let (mean_at_zero, w_0) = match reaction {
+        "D+D=n+He3" => (2448.6858678216934, 82.542),
+        "D+T=n+a" => (14028.394744466662, 177.259),
         _ => return Err(PyErr::new::<pyo3::exceptions::PyValueError, _>("reaction must be either 'D+D=n+He3' or 'D+T=n+a'")),
     };
 
@@ -30,28 +50,34 @@ fn neutron_energy_mean_and_std_dev(
         return Err(value_error("Ion temperature must be positive, non-zero and finite"));
     }
 
-    // units of mean_delta are in put into ev with the 1000 multiplication
-    let mean_delta = 1000.0 *( a_1 * ion_temperature_kev.powf(2.0 / 3.0) / (1.0 + a_2 * ion_temperature_kev.powf(a_3)) + a_4 * ion_temperature_kev);
-
-    let mean_adjusted = mean + mean_delta;  
-
-    let mean_scaled =  scale_energy_in_kev_to_requested_units(mean_adjusted/1e3, neutron_energy_units)?;
-
-    let (w_0, a_1, a_2, a_3, a_4) = match reaction {
-        "D+D=n+He3" => (82.542, 1.7013e-3, 0.16888, 0.49, 7.9460e-4),
-        "D+T=n+a" => (177.259, 5.1068e-4, 7.6223e-3, 1.78, 8.7691e-5),
-        _ => unreachable!(), // This case is already handled above
+    // The shift of the mean in keV and the relative change of the width
+    let t = ion_temperature_kev;
+    let (mean_shift, width_change) = if t <= 40.0 {
+        // Ballabio Table III, a_1 to a_4 for the mean and then for the width
+        let ([a_1, a_2, a_3, a_4], [b_1, b_2, b_3, b_4]) = match reaction {
+            "D+D=n+He3" => ([4.69515, -0.040729, 0.47, 0.81844], [1.7013e-3, 0.16888, 0.49, 7.9460e-4]),
+            _ => ([5.30509, 2.4736e-3, 1.84, 1.3818], [5.1068e-4, 7.6223e-3, 1.78, 8.7691e-5]),
+        };
+        (
+            a_1 * t.powf(2.0 / 3.0) / (1.0 + a_2 * t.powf(a_3)) + a_4 * t,
+            b_1 * t.powf(2.0 / 3.0) / (1.0 + b_2 * t.powf(b_3)) + b_4 * t,
+        )
+    } else {
+        // Ballabio Table IV, a_5 and a_6 for the mean and then for the width
+        let ([a_5, a_6], [b_5, b_6]) = match reaction {
+            "D+D=n+He3" => ([18.225, 2.1525], [8.4619e-3, 8.3241e-4]),
+            _ => ([37.771, 0.92181], [2.0199e-3, 5.9501e-5]),
+        };
+        (a_5 + a_6 * t, b_5 + b_6 * t)
     };
-
-    let delta = a_1 * ion_temperature_kev.powf(2.0 / 3.0) / (1.0 + a_2 * ion_temperature_kev.powf(a_3)) + a_4 * ion_temperature_kev;
+    let mean = scale_energy_in_kev_to_requested_units(mean_at_zero + mean_shift, neutron_energy_units)?;
 
     // 2.3548200450309493 on the line below comes from equation 2* math.sqrt(math.log(2)*2)
-    let variance = ((w_0 * (1.0 + delta)).powi(2) * ion_temperature_kev) / 2.3548200450309493_f64.powi(2);
-    // let variance = variance * 1e6; // converting keV^2 back to eV^2
+    let variance = ((w_0 * (1.0 + width_change)).powi(2) * t) / 2.3548200450309493_f64.powi(2);
     let std_dev = variance.sqrt();
     let std_dev = scale_energy_in_kev_to_requested_units(std_dev, neutron_energy_units)?;
 
-    Ok((mean_scaled, std_dev))
+    Ok((mean, std_dev))
 }
 
 
