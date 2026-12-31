@@ -1,22 +1,8 @@
-[package]
-name = "fusion_neutron_utils"
+[workspace]
+members = ["crates/*"]
+resolver = "2"
+
+[workspace.package]
 # Not bumped by hand. A release's tag sets the version: the publish workflow writes it here before
 # it builds (scripts/set_version.py). This is what a build of anything else reports.
 version = "0.0.0-dev0"
-edition = "2021"
-
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
-[lib]
-crate-type = ["cdylib", "rlib"]
-
-[dependencies]
-numpy = "0.27"
-pyo3 = { version = "0.27", features = ["abi3-py310"] }
-pyo3-stub-gen = "0.23.1"
-
-[dev-dependencies]
-criterion = { version = "0.5", features = ["html_reports"] }
-
-[[bench]]
-name = "benchmark"
-harness = false

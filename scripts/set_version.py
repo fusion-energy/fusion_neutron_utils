@@ -3,10 +3,10 @@
     python scripts/set_version.py 0.6.0
 
 The publish workflow runs this before building, with the release's tag, so the
-wheels carry the version the tag names: they take it from ``[package].version``
-(``dynamic = ["version"]`` in pyproject.toml). Nothing is committed back, and
+wheels carry the version the tag names: they take it from
+``[workspace.package].version`` (``dynamic = ["version"]`` in pyproject.toml). Nothing is committed back, and
 nobody has to bump Cargo.toml before a release. Cargo.lock is left alone; cargo
-updates this package's entry in it when it builds.
+updates the entries of this repository's crates in it when it builds.
 
 The tag is ``X.Y.Z``, with an optional leading ``v`` and an optional SemVer
 pre-release (``0.6.0-rc.1``). Anything else is refused: a tag that is not a
@@ -19,7 +19,7 @@ from pathlib import Path
 
 CARGO_TOML = Path(__file__).resolve().parent.parent / "Cargo.toml"
 VERSION = re.compile(r"\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?")
-# The only `version =` at the start of a line: [package]'s. The checkout on
+# The only `version =` at the start of a line: [workspace.package]'s. The checkout on
 # Windows runners has CRLF line endings, so the line may end in \r.
 VERSION_LINE = re.compile(r'^version = "[^"]*"(?=\r?$)', re.MULTILINE)
 

@@ -39,6 +39,7 @@ lint = ["ruff"]
 types = ["mypy"]
 
 [tool.maturin]
+manifest-path = "crates/fusion-neutron-utils-python/Cargo.toml"
 module-name = "fusion_neutron_utils.fusion_neutron_utils"
 python-source = "python"
 

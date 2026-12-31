@@ -12,7 +12,7 @@ This package accurately calculates the neutron energies and distributions by acc
 - neutron emission rate for a fusion power, used to normalise OpenMC tallies
 - mean energy of all emitted neutrons for a D/T fuel mix
 
-A Python :snake: package with a Rust :crab: backend.
+A Python :snake: package with a Rust :crab: backend, which can also be [used from Rust](#use-from-rust).
 
 The package makes use of the [Sadler-Van Belle formula](https://doi.org/10.1016/j.fusengdes.2012.02.025) and [Bosch-Hale](https://doi.org/10.1088/0029-5515%2F32%2F4%2FI07) parametrization for reactivity. For energy distributions [Ballabio](https://doi.org/10.1088/0029-5515/38/11/310) is used. The TT reactivity (Hale) and TT spectrum data are taken from [NeSST](https://github.com/aidancrilly/NeSST) (MIT license).
 
@@ -349,6 +349,27 @@ The neutron rate depends on the ion temperature and fuel composition through the
 - The Ballabio fits for the D+T and D+D neutron energies cover ion temperatures up to 100 keV. Above that they are an extrapolation.
 - The T+T reactivity is tabulated from 0.1 keV to 1000 keV. Below 0.1 keV it is extrapolated from the first table point with the Gamow form, T^(-2/3) exp(-21.519 / T^(1/3)) with T in keV. Above 1000 keV `reactivity` for T+T raises a `ValueError`, and so do the functions that combine all four reactions (`relative_reaction_rates`, `relative_neutron_rates`, `neutron_rate_from_fusion_power` and `mean_neutron_energy`).
 - Invalid reactions, units, equations, fractions and non-positive or non-finite temperatures raise a `ValueError`.
+
+## Use from Rust
+
+The `fusion-neutron-utils` crate has the same functions with no Python and no other dependencies. Ion temperatures and energies are in eV, and reactivities in m^3/s.
+
+```bash
+cargo add fusion-neutron-utils --git https://github.com/fusion-energy/fusion_neutron_utils
+```
+
+```rust
+use fusion_neutron_utils::{neutron_energy_mean_and_std_dev, reactivity, Error, Reaction};
+
+fn main() -> Result<(), Error> {
+    let sigma_v = reactivity(20e3, Reaction::DT, None)?;
+    let (mean, std_dev) = neutron_energy_mean_and_std_dev(20e3, Reaction::DT)?;
+    println!("{sigma_v:.3e} m^3/s, {:.2} MeV, {:.2} MeV", mean / 1e6, std_dev / 1e6);
+    Ok(())
+}
+```
+
+The Python functions are in `crates/fusion-neutron-utils-python`, which converts names, units and arrays and calls this crate.
 
 ## Releasing
 
