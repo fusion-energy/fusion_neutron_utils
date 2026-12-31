@@ -1,9 +1,9 @@
 //! The Python functions: names, units and arrays are handled here, and
 //! everything else in the fusion-neutron-utils crate.
 
-use ::fusion_neutron_utils::{self as core, Equation, Error, Reaction};
-use numpy::ndarray::ArrayD;
-use numpy::{AllowTypeChange, IntoPyArray, PyArrayLikeDyn};
+use ::fusion_neutron_utils::{self as core, Equation, Error, Profile, Reaction};
+use numpy::ndarray::{ArrayD, Dimension};
+use numpy::{AllowTypeChange, IntoPyArray, PyArrayDyn, PyArrayLikeDyn};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyFloat, PyInt};
@@ -112,7 +112,6 @@ fn reactivity<'py>(
     reaction: Option<&str>,
     equation: Option<&str>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let py = ion_temperature.py();
     let reaction = match reaction {
         None => Reaction::DT,
         Some(name) => parse_reaction(name).ok_or_else(|| {
@@ -126,20 +125,243 @@ fn reactivity<'py>(
         let m3_per_s = core::reactivity(temperature * temperature_unit, reaction, equation).map_err(value_error)?;
         PyResult::Ok(m3_per_s * per_m3)
     };
+    float_or_array(ion_temperature, at)
+}
 
+/// Applies `at` to a number, giving a float, or to each value of an array, giving
+/// an array of the same shape.
+fn float_or_array<'py>(argument: &Bound<'py, PyAny>, at: impl Fn(f64) -> PyResult<f64>) -> PyResult<Bound<'py, PyAny>> {
+    let py = argument.py();
     // Python numbers do not need numpy to be imported
-    if ion_temperature.is_instance_of::<PyFloat>() || ion_temperature.is_instance_of::<PyInt>() {
-        return Ok(PyFloat::new(py, at(ion_temperature.extract()?)?).into_any());
+    if argument.is_instance_of::<PyFloat>() || argument.is_instance_of::<PyInt>() {
+        return Ok(PyFloat::new(py, at(argument.extract()?)?).into_any());
     }
-    let temperatures: PyArrayLikeDyn<'py, f64, AllowTypeChange> = ion_temperature.extract()?;
-    let temperatures = temperatures.as_array();
-    if temperatures.ndim() == 0 {
+    let array: PyArrayLikeDyn<'py, f64, AllowTypeChange> = argument.extract()?;
+    let array = array.as_array();
+    if array.ndim() == 0 {
         // A numpy scalar, or something that is not a number, which extract refuses
-        return Ok(PyFloat::new(py, at(ion_temperature.extract()?)?).into_any());
+        return Ok(PyFloat::new(py, at(argument.extract()?)?).into_any());
     }
-    let values = temperatures.iter().map(|&temperature| at(temperature)).collect::<PyResult<Vec<f64>>>()?;
-    let values = ArrayD::from_shape_vec(temperatures.raw_dim(), values).expect("one value per temperature");
+    let values = array.iter().map(|&value| at(value)).collect::<PyResult<Vec<f64>>>()?;
+    let values = ArrayD::from_shape_vec(array.raw_dim(), values).expect("one result per value");
     Ok(values.into_pyarray(py).into_any())
+}
+
+#[gen_stub_pyfunction(
+    module = "fusion_neutron_utils.fusion_neutron_utils",
+    python_overload = r#"
+    import builtins
+    import collections.abc
+    import numpy
+    import numpy.typing
+    import typing
+    @typing.overload
+    def plasma_profile(
+        radius: collections.abc.Sequence[float] | numpy.typing.NDArray[numpy.floating | numpy.integer],
+        centre: builtins.float,
+        peaking_factor: builtins.float,
+        beta: builtins.float = 2.0,
+        pedestal_radius: typing.Optional[builtins.float] = None,
+        pedestal: typing.Optional[builtins.float] = None,
+        separatrix: typing.Optional[builtins.float] = None,
+    ) -> numpy.typing.NDArray[numpy.float64]: ...
+    "#
+)]
+#[pyfunction(signature = (radius, centre, peaking_factor, beta=2.0, pedestal_radius=None, pedestal=None, separatrix=None))]
+/// Ion density or ion temperature at a normalised radius in a plasma.
+///
+/// With only the first arguments this is the parabolic profile of low
+/// confinement mode (L), which is zero at the plasma edge:
+/// centre * (1 - radius^2)^peaking_factor
+///
+/// With pedestal_radius, pedestal and separatrix this is the profile of high (H)
+/// and advanced (A) confinement mode. Inside the pedestal radius it is
+/// pedestal + (centre - pedestal) * (1 - (radius / pedestal_radius)^beta)^peaking_factor
+/// and outside it is a straight line from pedestal to separatrix.
+///
+/// Parameters
+/// ----------
+/// radius : float or array_like
+///     The normalised radius, 0 on the magnetic axis and 1 at the plasma edge,
+///     or a list or numpy array of them.
+/// centre : float
+///     The value on the magnetic axis, in any units. The value that is returned
+///     has the same units, which pedestal and separatrix must have too.
+/// peaking_factor : float
+///     How peaked the profile is.
+/// beta : float, optional
+///     The exponent of the radius inside the pedestal, 2 for an ion density.
+///     Default is 2.
+/// pedestal_radius : float, optional
+///     The normalised radius of the pedestal, between 0 and 1.
+/// pedestal : float, optional
+///     The value at the pedestal radius.
+/// separatrix : float, optional
+///     The value at the plasma edge.
+///
+/// Returns
+/// -------
+/// float or numpy.ndarray
+///     The density or temperature. A float for a single radius, otherwise an
+///     array with the shape of radius.
+///
+/// Source:
+/// C. Fausser et al., "Tokamak D-T neutron source models for different plasma
+/// physics confinement modes", Fusion Eng. Des. 87, 787 (2012)
+#[gen_stub(override_return_type(type_repr = "builtins.float", imports = ("builtins")))]
+fn plasma_profile<'py>(
+    #[gen_stub(override_type(type_repr = "builtins.float", imports = ("builtins")))]
+    radius: &Bound<'py, PyAny>,
+    centre: f64,
+    peaking_factor: f64,
+    beta: f64,
+    pedestal_radius: Option<f64>,
+    pedestal: Option<f64>,
+    separatrix: Option<f64>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let profile = match (pedestal_radius, pedestal, separatrix) {
+        (None, None, None) if beta == 2.0 => Profile::parabolic(centre, peaking_factor),
+        (Some(radius), Some(pedestal), Some(separatrix)) => {
+            Profile::pedestal(centre, peaking_factor, beta, radius, pedestal, separatrix)
+        }
+        (None, None, None) => {
+            return Err(PyValueError::new_err("beta is only for a profile with a pedestal"));
+        }
+        _ => {
+            return Err(PyValueError::new_err(
+                "pedestal_radius, pedestal and separatrix must be given together, or none of them",
+            ));
+        }
+    }
+    .map_err(value_error)?;
+    float_or_array(radius, |radius| profile.at(radius).map_err(value_error))
+}
+
+/// The function of the core that gives the density of a rate for each reaction.
+type RateDensity = fn(f64, f64, f64, f64, Option<Equation>) -> Result<[f64; 4], Error>;
+
+/// Applies `rate_density` to a density and a temperature, or to arrays of them.
+/// The first axis of the result is the reaction.
+fn rate_density_array<'py>(
+    rate_density: RateDensity,
+    ion_density: PyArrayLikeDyn<'py, f64, AllowTypeChange>,
+    ion_temperature: PyArrayLikeDyn<'py, f64, AllowTypeChange>,
+    temperature_units: Option<&str>,
+    fractions: (Option<f64>, Option<f64>),
+    equation: Option<&str>,
+    py: Python<'py>,
+) -> PyResult<Bound<'py, PyArrayDyn<f64>>> {
+    let (densities, temperatures) = (ion_density.as_array(), ion_temperature.as_array());
+    let shape = if densities.ndim() == 0 { temperatures.raw_dim() } else { densities.raw_dim() };
+    let (Some(densities), Some(temperatures)) =
+        (densities.broadcast(shape.clone()), temperatures.broadcast(shape.clone()))
+    else {
+        return Err(PyValueError::new_err("ion_density and ion_temperature must have the same shape, or one be a number"));
+    };
+    let temperature_unit = temperature_unit_in_ev(temperature_units)?;
+    let equation = parse_equation(equation, Reaction::DT)?;
+    let (deuterium, tritium) = (fractions.0.unwrap_or(0.5), fractions.1.unwrap_or(0.5));
+
+    let points = densities.len();
+    let mut values = vec![0.0; 4 * points];
+    for (i, (&density, &temperature)) in densities.iter().zip(&temperatures).enumerate() {
+        let rates =
+            rate_density(density, temperature * temperature_unit, deuterium, tritium, equation).map_err(value_error)?;
+        for (reaction, rate) in rates.into_iter().enumerate() {
+            values[reaction * points + i] = rate;
+        }
+    }
+    let mut full_shape = vec![4];
+    full_shape.extend_from_slice(shape.slice());
+    Ok(ArrayD::from_shape_vec(full_shape, values).expect("four rates per point").into_pyarray(py))
+}
+
+#[gen_stub_pyfunction(module = "fusion_neutron_utils.fusion_neutron_utils")]
+#[pyfunction(signature = (ion_density, ion_temperature, temperature_units=None, deuterium_fraction=None, tritium_fraction=None, equation=None))]
+#[pyo3(text_signature = "(ion_density, ion_temperature, temperature_units='eV', deuterium_fraction=0.5, tritium_fraction=0.5, equation='Bosch-Hale')")]
+/// Fusion reactions per m^3 per second for each reaction.
+///
+/// Parameters
+/// ----------
+/// ion_density : float or array_like
+///     The density of all fuel ions in m^-3.
+/// ion_temperature : float or array_like
+///     The ion temperature. The rates are zero where it is zero, which it is at
+///     the edge of a parabolic profile.
+/// temperature_units : str, optional
+///     The units of the ion temperature. Default is 'eV'.
+/// deuterium_fraction : float, optional
+///     The fraction of fuel ions that are deuterium. Default is 0.5.
+/// tritium_fraction : float, optional
+///     The fraction of fuel ions that are tritium. Default is 0.5.
+/// equation : str, optional
+///     The equation used for the D+T reactivity, 'Bosch-Hale' or
+///     'Sadler-Van Belle'. Default is 'Bosch-Hale'.
+///
+/// Returns
+/// -------
+/// numpy.ndarray
+///     The rates of DT, DD (n+He3), DD (p+T) and TT in that order along the first
+///     axis. The other axes are those of ion_density and ion_temperature.
+#[gen_stub(override_return_type(type_repr = "numpy.typing.NDArray[numpy.float64]", imports = ("numpy", "numpy.typing")))]
+fn reaction_rate_density<'py>(
+    py: Python<'py>,
+    #[gen_stub(override_type(type_repr = "float | collections.abc.Sequence[float] | numpy.typing.NDArray[numpy.floating | numpy.integer]", imports = ("collections.abc", "numpy", "numpy.typing")))]
+    ion_density: PyArrayLikeDyn<'py, f64, AllowTypeChange>,
+    #[gen_stub(override_type(type_repr = "float | collections.abc.Sequence[float] | numpy.typing.NDArray[numpy.floating | numpy.integer]", imports = ("collections.abc", "numpy", "numpy.typing")))]
+    ion_temperature: PyArrayLikeDyn<'py, f64, AllowTypeChange>,
+    temperature_units: Option<&str>,
+    deuterium_fraction: Option<f64>,
+    tritium_fraction: Option<f64>,
+    equation: Option<&str>,
+) -> PyResult<Bound<'py, PyArrayDyn<f64>>> {
+    let fractions = (deuterium_fraction, tritium_fraction);
+    rate_density_array(core::reaction_rate_density, ion_density, ion_temperature, temperature_units, fractions, equation, py)
+}
+
+#[gen_stub_pyfunction(module = "fusion_neutron_utils.fusion_neutron_utils")]
+#[pyfunction(signature = (ion_density, ion_temperature, temperature_units=None, deuterium_fraction=None, tritium_fraction=None, equation=None))]
+#[pyo3(text_signature = "(ion_density, ion_temperature, temperature_units='eV', deuterium_fraction=0.5, tritium_fraction=0.5, equation='Bosch-Hale')")]
+/// Neutrons emitted per m^3 per second by each reaction.
+///
+/// This counts neutrons, so D+D=p+T has none and each T+T=2n+a reaction has two.
+///
+/// Parameters
+/// ----------
+/// ion_density : float or array_like
+///     The density of all fuel ions in m^-3.
+/// ion_temperature : float or array_like
+///     The ion temperature. The emission is zero where it is zero, which it is at
+///     the edge of a parabolic profile.
+/// temperature_units : str, optional
+///     The units of the ion temperature. Default is 'eV'.
+/// deuterium_fraction : float, optional
+///     The fraction of fuel ions that are deuterium. Default is 0.5.
+/// tritium_fraction : float, optional
+///     The fraction of fuel ions that are tritium. Default is 0.5.
+/// equation : str, optional
+///     The equation used for the D+T reactivity, 'Bosch-Hale' or
+///     'Sadler-Van Belle'. Default is 'Bosch-Hale'.
+///
+/// Returns
+/// -------
+/// numpy.ndarray
+///     The neutrons from DT, DD (n+He3), DD (p+T) and TT in that order along the
+///     first axis. The other axes are those of ion_density and ion_temperature.
+#[gen_stub(override_return_type(type_repr = "numpy.typing.NDArray[numpy.float64]", imports = ("numpy", "numpy.typing")))]
+fn neutron_emission_density<'py>(
+    py: Python<'py>,
+    #[gen_stub(override_type(type_repr = "float | collections.abc.Sequence[float] | numpy.typing.NDArray[numpy.floating | numpy.integer]", imports = ("collections.abc", "numpy", "numpy.typing")))]
+    ion_density: PyArrayLikeDyn<'py, f64, AllowTypeChange>,
+    #[gen_stub(override_type(type_repr = "float | collections.abc.Sequence[float] | numpy.typing.NDArray[numpy.floating | numpy.integer]", imports = ("collections.abc", "numpy", "numpy.typing")))]
+    ion_temperature: PyArrayLikeDyn<'py, f64, AllowTypeChange>,
+    temperature_units: Option<&str>,
+    deuterium_fraction: Option<f64>,
+    tritium_fraction: Option<f64>,
+    equation: Option<&str>,
+) -> PyResult<Bound<'py, PyArrayDyn<f64>>> {
+    let fractions = (deuterium_fraction, tritium_fraction);
+    rate_density_array(core::neutron_emission_density, ion_density, ion_temperature, temperature_units, fractions, equation, py)
 }
 
 #[gen_stub_pyfunction(module = "fusion_neutron_utils.fusion_neutron_utils")]
@@ -551,6 +773,9 @@ fn fusion_neutron_utils(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(relative_neutron_rates, m)?)?;
     m.add_function(wrap_pyfunction!(neutron_rate_from_fusion_power, m)?)?;
     m.add_function(wrap_pyfunction!(mean_neutron_energy, m)?)?;
+    m.add_function(wrap_pyfunction!(plasma_profile, m)?)?;
+    m.add_function(wrap_pyfunction!(reaction_rate_density, m)?)?;
+    m.add_function(wrap_pyfunction!(neutron_emission_density, m)?)?;
     Ok(())
 }
 
