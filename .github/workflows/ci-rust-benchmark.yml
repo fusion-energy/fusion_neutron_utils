@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Set up Rust
         run: rustup update stable && rustup default stable
@@ -22,7 +22,7 @@ jobs:
         run: cargo bench --bench benchmark -- --sample-size 10
 
       - name: Upload results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: criterion
           path: target/criterion

@@ -1,11 +1,10 @@
 [package]
-name = "fusion-reaction-rate"
+name = "fusion_neutron_utils"
 version = "0.3.1"
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 [lib]
-name = "fusion_neutron_utils"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
