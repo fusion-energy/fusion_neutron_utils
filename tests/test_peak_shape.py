@@ -3,7 +3,10 @@
 import numpy as np
 from pytest import approx, mark
 
-from fusion_neutron_utils import neutron_energy_mean_and_std_dev, neutron_energy_spectrum
+from fusion_neutron_utils import (
+    neutron_energy_mean_and_std_dev,
+    neutron_energy_spectrum,
+)
 
 # Rest energies of the bare nuclei in keV, CODATA 2018
 NEUTRON, ALPHA, HELION = 939565.42052, 3727379.4066, 2808391.60743
