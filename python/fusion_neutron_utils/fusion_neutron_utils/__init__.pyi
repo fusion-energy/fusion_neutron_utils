@@ -7,6 +7,9 @@ import numpy
 import numpy.typing
 import typing
 __all__ = [
+    "PlasmaSource",
+    "StellaratorShape",
+    "TokamakShape",
     "fusion_energy_per_reaction",
     "mean_neutron_energy",
     "neutron_emission_density",
@@ -21,6 +24,255 @@ __all__ = [
     "relative_neutron_rates",
     "relative_reaction_rates",
 ]
+
+@typing.final
+class PlasmaSource:
+    r"""
+    The neutrons from a tokamak or stellarator plasma.
+    
+    The plasma is split into radial shells. In each one neutrons are born along the
+    flux surfaces, as the emission there and the volume element of the shape have
+    it, with the energy spectrum at the ion temperature of the shell, for each of
+    D+T, D+D and T+T.
+    
+    Parameters
+    ----------
+    shape : TokamakShape or StellaratorShape
+        The shape of the plasma.
+    rho : array_like
+        Increasing positions from 0 on the magnetic axis to 1 on the plasma boundary
+        that the density and temperature are given at. Both are linear in between.
+    ion_density : array_like
+        Ion density at each rho (m^-3), for example from plasma_profile.
+    ion_temperature : array_like
+        Ion temperature at each rho (eV).
+    deuterium_fraction : float, optional
+        Fraction of the fuel ions that are deuterium. Default is 0.5.
+    tritium_fraction : float, optional
+        Fraction of the fuel ions that are tritium. Default is 0.5.
+    start_angle : float, optional
+        Toroidal angle at which the plasma starts (radians). Default is 0.
+    rotation_angle : float, optional
+        Toroidal angle that the plasma goes on for (radians), negative for the other
+        way. Default is a full turn.
+    shells : int, optional
+        Number of radial shells. Default is 200.
+    """
+    @property
+    def neutron_rate(self) -> builtins.float:
+        r"""
+        Neutrons per second from all reactions.
+        """
+    @property
+    def neutron_rates(self) -> builtins.dict[builtins.str, builtins.float]:
+        r"""
+        Neutrons per second from each reaction that emits any.
+        """
+    @property
+    def fusion_power(self) -> builtins.float:
+        r"""
+        Fusion power of all reactions (W).
+        """
+    def __new__(cls, shape: TokamakShape  |  StellaratorShape, rho: typing.numpy.typing.ArrayLike, ion_density: typing.numpy.typing.ArrayLike, ion_temperature: typing.numpy.typing.ArrayLike, deuterium_fraction: builtins.float = 0.5, tritium_fraction: builtins.float = 0.5, start_angle: builtins.float = 0.0, rotation_angle: builtins.float = 6.283185307179586, shells: builtins.int = 200) -> PlasmaSource: ...
+    def sample(self, num_neutrons: builtins.int, seed: builtins.int = 1) -> tuple[numpy.typing.NDArray[numpy.float64], numpy.typing.NDArray[numpy.float64]]:
+        r"""
+        Sample neutrons. Their directions are isotropic, and not sampled here.
+        
+        Parameters
+        ----------
+        num_neutrons : int
+            Number of neutrons.
+        seed : int, optional
+            Seed of the random numbers. Default is 1.
+        
+        Returns
+        -------
+        Tuple[numpy.ndarray, numpy.ndarray]
+            The x, y and z of each neutron (cm), one row per neutron, and its energy
+            (eV).
+        """
+    def __repr__(self) -> builtins.str: ...
+
+@typing.final
+class StellaratorShape:
+    r"""
+    The shape of a stellarator plasma as a Fourier-Zernike series, in the
+    conventions of the DESC equilibrium code.
+    
+    R and Z are each a sum of a coefficient, times the Zernike radial polynomial
+    of degree l and order abs(m) in rho, which is 1 on the boundary, times
+    cos(m theta) for m >= 0 or sin(abs(m) theta) for m < 0, times
+    cos(n N phi) for n >= 0 or sin(abs(n) N phi) for n < 0. N is the number of
+    field periods, rho is the square root of the normalised toroidal flux and phi is
+    the toroidal angle. The R_lmn and Z_lmn of DESC, times 100 for cm, are
+    these coefficients.
+    
+    Parameters
+    ----------
+    num_field_periods : int
+        Number of field periods.
+    r_modes : array_like
+        The l, m and n of each term of R, one row per term.
+    r_lmn : array_like
+        The coefficient of each term of R (cm).
+    z_modes : array_like
+        The l, m and n of each term of Z, one row per term.
+    z_lmn : array_like
+        The coefficient of each term of Z (cm).
+    """
+    @property
+    def num_field_periods(self) -> builtins.int:
+        r"""
+        Number of field periods.
+        """
+    @property
+    def r_modes(self) -> numpy.typing.NDArray[numpy.int32]:
+        r"""
+        The l, m and n of each term of R.
+        """
+    @property
+    def r_lmn(self) -> numpy.typing.NDArray[numpy.float64]:
+        r"""
+        The coefficient of each term of R (cm).
+        """
+    @property
+    def z_modes(self) -> numpy.typing.NDArray[numpy.int32]:
+        r"""
+        The l, m and n of each term of Z.
+        """
+    @property
+    def z_lmn(self) -> numpy.typing.NDArray[numpy.float64]:
+        r"""
+        The coefficient of each term of Z (cm).
+        """
+    @property
+    def fit_error(self) -> typing.Optional[builtins.float]:
+        r"""
+        For a shape from VMEC, the furthest it is from the surfaces it was fitted to
+        (cm), otherwise None.
+        """
+    @property
+    def volume(self) -> builtins.float:
+        r"""
+        Volume of the plasma (cm^3).
+        """
+    def __eq__(self, other: builtins.object, /) -> builtins.bool: ...
+    def __new__(cls, num_field_periods: builtins.int, r_modes: typing.Sequence[typing.Sequence[builtins.int]], r_lmn: typing.numpy.typing.ArrayLike, z_modes: typing.Sequence[typing.Sequence[builtins.int]], z_lmn: typing.numpy.typing.ArrayLike) -> StellaratorShape: ...
+    @staticmethod
+    def from_vmec(num_field_periods: builtins.int, xm: typing.numpy.typing.ArrayLike, xn: typing.numpy.typing.ArrayLike, rmnc: typing.numpy.typing.ArrayLike, zmns: typing.numpy.typing.ArrayLike, rmns: typing.Optional[numpy.typing.ArrayLike] = None, zmnc: typing.Optional[numpy.typing.ArrayLike] = None) -> StellaratorShape:
+        r"""
+        Fit a shape to the flux surfaces of a VMEC equilibrium, given as the
+        arrays of a wout file with the lengths in cm.
+        
+        Parameters
+        ----------
+        num_field_periods : int
+            Number of field periods, nfp in the file.
+        xm : array_like
+            Poloidal mode numbers.
+        xn : array_like
+            Toroidal mode numbers, which are multiples of num_field_periods.
+        rmnc : array_like
+            Cosine coefficients of R (cm), one row per surface and one column per mode.
+        zmns : array_like
+            Sine coefficients of Z (cm), like rmnc.
+        rmns : array_like, optional
+            Sine coefficients of R (cm), for an equilibrium without stellarator symmetry.
+        zmnc : array_like, optional
+            Cosine coefficients of Z (cm), for an equilibrium without stellarator symmetry.
+        
+        Returns
+        -------
+        StellaratorShape
+            The shape, with fit_error the furthest it is from the surfaces of the file.
+        """
+    def surface_modes(self, rho: builtins.float) -> tuple[numpy.typing.NDArray[numpy.int32], numpy.typing.NDArray[numpy.float64], numpy.typing.NDArray[numpy.int32], numpy.typing.NDArray[numpy.float64]]:
+        r"""
+        The flux surface at rho as a Fourier series in the poloidal and toroidal
+        angles.
+        
+        Returns
+        -------
+        Tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray]
+            The m and n of each term of R, one row per term, then their coefficients
+            (cm), then the same for Z. Negative m and n are for sines, as in the
+            shape.
+        """
+    def __repr__(self) -> builtins.str: ...
+
+@typing.final
+class TokamakShape:
+    r"""
+    The shape of a tokamak plasma: nested flux surfaces with elongation,
+    triangularity and a Shafranov shift, from Fausser et al., Fusion Eng. Des. 87,
+    787 (2012).
+    
+    At rho, from 0 on the magnetic axis to 1 on the plasma boundary, and poloidal
+    angle theta, a flux surface is at::
+    
+        R = major_radius + rho * minor_radius * cos(theta + triangularity * sin(theta))
+            + shafranov_factor * (1 - rho**2)
+        Z = elongation * rho * minor_radius * sin(theta) + vertical_shift
+    
+    Parameters
+    ----------
+    major_radius : float
+        Major radius of the plasma (cm).
+    minor_radius : float
+        Minor radius of the plasma (cm).
+    elongation : float
+        Elongation of the plasma.
+    triangularity : float
+        Triangularity of the plasma, from -1 to 1.
+    shafranov_factor : float, optional
+        How far the magnetic axis is shifted outwards (cm), less than half the
+        minor radius. Default is 0.
+    vertical_shift : float, optional
+        Height of the magnetic axis above Z = 0 (cm). Default is 0.
+    """
+    @property
+    def major_radius(self) -> builtins.float:
+        r"""
+        Major radius of the plasma (cm).
+        """
+    @property
+    def minor_radius(self) -> builtins.float:
+        r"""
+        Minor radius of the plasma (cm).
+        """
+    @property
+    def elongation(self) -> builtins.float:
+        r"""
+        Elongation of the plasma.
+        """
+    @property
+    def triangularity(self) -> builtins.float:
+        r"""
+        Triangularity of the plasma.
+        """
+    @property
+    def shafranov_factor(self) -> builtins.float:
+        r"""
+        How far the magnetic axis is shifted outwards (cm).
+        """
+    @property
+    def vertical_shift(self) -> builtins.float:
+        r"""
+        Height of the magnetic axis above Z = 0 (cm).
+        """
+    @property
+    def volume(self) -> builtins.float:
+        r"""
+        Volume of the plasma (cm^3).
+        """
+    def __eq__(self, other: builtins.object, /) -> builtins.bool: ...
+    def __new__(cls, major_radius: builtins.float, minor_radius: builtins.float, elongation: builtins.float, triangularity: builtins.float, shafranov_factor: builtins.float = 0.0, vertical_shift: builtins.float = 0.0) -> TokamakShape: ...
+    def surface_modes(self, rho: builtins.float) -> tuple[numpy.typing.NDArray[numpy.int32], numpy.typing.NDArray[numpy.float64], numpy.typing.NDArray[numpy.int32], numpy.typing.NDArray[numpy.float64]]:
+        r"""
+        The flux surface at rho as a Fourier series in the poloidal angle, in the
+        form that StellaratorShape.surface_modes gives it. Every n is 0.
+        """
+    def __repr__(self) -> builtins.str: ...
 
 def fusion_energy_per_reaction(reaction: builtins.str, energy_units: typing.Optional[builtins.str] = None) -> builtins.float:
     r"""
