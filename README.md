@@ -364,27 +364,33 @@ For a pure deuterium or pure tritium fuel some shares are zero, those entries ca
 
 ## Normalising OpenMC tallies
 
-OpenMC tally results are per source neutron, whatever the source strength. Multiply them by the neutron emission rate to get rates. For example a flux tally (in particle-cm per source neutron) divided by the cell volume (cm^3) and multiplied by the neutrons per second gives the flux in neutrons per cm^2 per second:
+OpenMC multiplies its tally results by the strength of the source. That is 1 by default, which gives results per source neutron. With the neutron emission rate as the strength, they are rates per second:
 
 ```python
 import openmc
 from fusion_neutron_utils import neutron_rate_from_fusion_power
 
-neutrons_per_second = neutron_rate_from_fusion_power(
+source = openmc.IndependentSource()
+source.strength = neutron_rate_from_fusion_power(
     fusion_power=500e6,
     ion_temperature=10,
     temperature_units='keV',
     deuterium_fraction=0.5,
     tritium_fraction=0.5,
 )
+```
 
+After a run with this source, a flux tally (in particle-cm per second) divided by the volume of its cell gives the flux:
+
+```python
 with openmc.StatePoint('statepoint.10.h5') as statepoint:
     flux_tally = statepoint.get_tally(name='flux')
-    flux_per_source_neutron = flux_tally.mean.flatten()  # particle-cm per source neutron
 
 cell_volume = 1e6  # cm^3, the volume of the tallied cell
-flux = flux_per_source_neutron * neutrons_per_second / cell_volume  # neutrons/cm^2/s
+flux = flux_tally.mean.flatten() / cell_volume  # neutrons/cm^2/s
 ```
+
+The results of a run with a strength of 1 can be multiplied by the rate instead. Doing both would count it twice.
 
 The neutron rate depends on the ion temperature and fuel composition through the mix of reactions. For a plasma with temperature and density profiles, use a representative temperature or a source model that integrates over the profiles, such as [openmc-plasma-source](https://github.com/fusion-energy/openmc-plasma-source).
 
