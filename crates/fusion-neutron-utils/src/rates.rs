@@ -1,7 +1,7 @@
 use crate::tt_spectrum::tt_mean_energy;
 use crate::{ion_temperature_in_kev, neutron_energy_mean_and_std_dev, reactivity, Equation, Error, Reaction};
 
-const ELEMENTARY_CHARGE: f64 = 1.602176634e-19;
+pub(crate) const ELEMENTARY_CHARGE: f64 = 1.602176634e-19;
 
 /// Reactions per m^3 per second for each of [`Reaction::ALL`], for an ion density
 /// in m^-3, an ion temperature in eV and the fractions of the fuel ions that are

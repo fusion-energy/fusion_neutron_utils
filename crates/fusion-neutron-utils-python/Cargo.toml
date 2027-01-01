@@ -8,6 +8,8 @@ repository = "https://github.com/fusion-energy/fusion_neutron_utils"
 publish = false
 
 [lib]
+# The doc comments are Python docstrings
+doctest = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
@@ -15,3 +17,4 @@ fusion-neutron-utils = { path = "../fusion-neutron-utils" }
 numpy = "0.30"
 pyo3 = { version = "0.30", features = ["abi3-py310"] }
 pyo3-stub-gen = "0.23.3"
+rand = "0.10"

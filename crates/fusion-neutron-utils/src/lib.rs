@@ -14,22 +14,30 @@
 //! # Ok::<(), fusion_neutron_utils::Error>(())
 //! ```
 
+mod flux_shell;
 mod peak;
+mod plasma_source;
 mod profile;
 mod rates;
 mod reactivity;
+mod stellarator;
+mod tokamak;
 mod tt_data;
 mod tt_spectrum;
 
 use std::fmt;
 
+pub use flux_shell::{FluxShell, PlasmaShape};
 pub use peak::neutron_energy_mean_and_std_dev;
+pub use plasma_source::{NeutronEnergy, PlasmaSource, ShellSource, TabulatedEnergy};
 pub use profile::Profile;
 pub use rates::{
     mean_neutron_energy, neutron_emission_density, neutron_rate_from_fusion_power, reaction_rate_density,
     relative_neutron_rates, relative_reaction_rates,
 };
 pub use reactivity::reactivity;
+pub use stellarator::{ShapePoint, StellaratorShape};
+pub use tokamak::TokamakShape;
 pub use tt_spectrum::{tt_neutron_energy_grid, tt_neutron_energy_spectrum};
 
 /// A fusion reaction.
@@ -98,6 +106,14 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+fn check_finite(name: &str, value: f64) -> Result<(), Error> {
+    if value.is_finite() {
+        Ok(())
+    } else {
+        Err(Error::new(format!("{name} must be a finite number (got {value})")))
+    }
+}
 
 /// Checks an ion temperature in eV and returns it in keV.
 fn ion_temperature_in_kev(ion_temperature: f64) -> Result<f64, Error> {

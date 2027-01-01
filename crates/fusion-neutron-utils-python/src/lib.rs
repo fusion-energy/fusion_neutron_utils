@@ -1,6 +1,8 @@
 //! The Python functions: names, units and arrays are handled here, and
 //! everything else in the fusion-neutron-utils crate.
 
+mod plasma;
+
 use ::fusion_neutron_utils::{self as core, Equation, Error, Profile, Reaction};
 use numpy::ndarray::{ArrayD, Dimension};
 use numpy::{AllowTypeChange, IntoPyArray, PyArrayDyn, PyArrayLikeDyn};
@@ -689,14 +691,17 @@ fn value_error(error: Error) -> PyErr {
     PyValueError::new_err(error.to_string())
 }
 
-fn parse_reaction(name: &str) -> Option<Reaction> {
-    match name {
-        "D+T=n+a" => Some(Reaction::DT),
-        "D+D=n+He3" => Some(Reaction::DDn),
-        "D+D=p+T" => Some(Reaction::DDp),
-        "T+T=2n+a" => Some(Reaction::TT),
-        _ => None,
+fn reaction_name(reaction: Reaction) -> &'static str {
+    match reaction {
+        Reaction::DT => "D+T=n+a",
+        Reaction::DDn => "D+D=n+He3",
+        Reaction::DDp => "D+D=p+T",
+        Reaction::TT => "T+T=2n+a",
     }
+}
+
+fn parse_reaction(name: &str) -> Option<Reaction> {
+    Reaction::ALL.into_iter().find(|&reaction| reaction_name(reaction) == name)
 }
 
 /// The reaction for the functions that take any of them.
@@ -776,6 +781,9 @@ fn fusion_neutron_utils(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(plasma_profile, m)?)?;
     m.add_function(wrap_pyfunction!(reaction_rate_density, m)?)?;
     m.add_function(wrap_pyfunction!(neutron_emission_density, m)?)?;
+    m.add_class::<plasma::TokamakShape>()?;
+    m.add_class::<plasma::StellaratorShape>()?;
+    m.add_class::<plasma::PlasmaSource>()?;
     Ok(())
 }
 

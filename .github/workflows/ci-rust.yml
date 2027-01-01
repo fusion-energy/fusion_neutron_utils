@@ -17,4 +17,5 @@ jobs:
       - run: rustup update stable && rustup default stable
       - run: cargo build --verbose
       - run: cargo test --verbose
+      - run: cargo test --verbose -p fusion-neutron-utils --features serde
       - run: cargo publish --dry-run -p fusion-neutron-utils

@@ -12,6 +12,7 @@ This package accurately calculates the neutron energies and distributions by acc
 - neutron emission rate for a fusion power, used to normalise OpenMC tallies
 - mean energy of all emitted neutrons for a D/T fuel mix
 - ion density and temperature profiles, and the reactions and neutrons per m^3 per second they give
+- the positions and energies of the neutrons from a tokamak or stellarator plasma
 
 A Python :snake: package with a Rust :crab: backend, which can also be [used from Rust](#use-from-rust).
 
@@ -217,9 +218,45 @@ dt
 
 These depend on the radius only, so they go with any shape of plasma that has nested flux surfaces.
 
+### Neutrons from a tokamak or stellarator
+
+`PlasmaSource` puts the profiles in a `TokamakShape` or a `StellaratorShape`. It gives the neutron emission rate and fusion power of the plasma, and samples neutrons from it. Lengths are in cm.
+
+```python
+import numpy as np
+from fusion_neutron_utils import PlasmaSource, TokamakShape, plasma_profile
+
+rho = np.linspace(0, 1, 501)
+source = PlasmaSource(
+    shape=TokamakShape(
+        major_radius=906, minor_radius=292.258, elongation=1.557, triangularity=0.27, shafranov_factor=44.789
+    ),
+    rho=rho,
+    ion_density=plasma_profile(
+        rho, centre=1.09e20, peaking_factor=1, pedestal_radius=0.8, pedestal=1.09e20, separatrix=3e19
+    ),
+    ion_temperature=plasma_profile(
+        rho, centre=45.9e3, peaking_factor=8.06, beta=6, pedestal_radius=0.8, pedestal=6.09e3, separatrix=100
+    ),
+)
+source.neutron_rate  # neutrons per second
+>>>1.969013065997953e+21
+source.neutron_rates
+>>>{'D+D=n+He3': 9.452405300798368e+18,
+    'D+T=n+a': 1.9456908960827132e+21,
+    'T+T=2n+a': 1.3869764614441509e+19}
+source.fusion_power  # W
+>>>5506131822.156329
+positions, energies = source.sample(1_000_000)
+```
+
+Neutrons are born along the flux surfaces, and have the energy spectrum of D+T, D+D or T+T at the ion temperature where they are born. `rho` is 0 on the magnetic axis and 1 on the plasma boundary. Any profiles can be used, such as those from a transport code.
+
+The shape of a stellarator is a Fourier-Zernike series in the conventions of [DESC](https://github.com/PlasmaControl/DESC), or `StellaratorShape.from_vmec` fits one to the coefficients in the wout file of [VMEC](https://github.com/PrincetonUniversity/STELLOPT). Neither code is needed.
+
 ### Comparing fuel mixes and temperatures
 
-Apart from `reactivity` and the functions for plasma profiles, the functions take a single temperature and fuel composition, so loop to compare several. The share of neutrons from D+D grows quickly as the fuel becomes deuterium rich:
+Apart from `reactivity`, the functions for plasma profiles and `PlasmaSource`, the functions take a single temperature and fuel composition, so loop to compare several. The share of neutrons from D+D grows quickly as the fuel becomes deuterium rich:
 
 ```python
 from fusion_neutron_utils import relative_neutron_rates
@@ -394,6 +431,8 @@ fn main() -> Result<(), Error> {
     Ok(())
 }
 ```
+
+`PlasmaSource` takes the density and temperature as functions, and random numbers from any generator. The `serde` feature makes the parts of a source serialisable.
 
 The Python functions are in `crates/fusion-neutron-utils-python`, which converts names, units and arrays and calls this crate.
 
