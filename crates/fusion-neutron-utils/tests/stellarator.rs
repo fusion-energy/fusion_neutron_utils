@@ -55,7 +55,8 @@ fn basis(mode: [i32; 3], nfp: u32, rho: f64, theta: f64, zeta: f64) -> f64 {
 fn evaluation_matches_explicit_desc_basis() {
     // A torus plus small high-order terms of every sign combination, so the
     // recurrence, the sin/cos choices and the mode sorting are all exercised
-    // while the surfaces stay nested.
+    // while the surfaces stay nested. Two (l, m) have many toroidal modes, one
+    // of them with a gap, which are summed differently.
     let nfp = 3;
     let mut r_modes = vec![[0, 0, 0], [1, 1, 0]];
     let mut r_lmn = vec![R0, A];
@@ -71,6 +72,15 @@ fn evaluation_matches_explicit_desc_basis() {
         r_lmn.push(c);
         z_modes.push([mode[0], -mode[1], -mode[2]]);
         z_lmn.push(-c);
+    }
+    for (i, n) in (-4..=5).enumerate() {
+        let c = 0.02 + 0.003 * i as f64;
+        for (l, m) in [(3, 3), (5, -3)].into_iter().filter(|(l, _)| *l == 3 || n != 2) {
+            r_modes.push([l, m, n]);
+            r_lmn.push(c);
+            z_modes.push([l, -m, -n]);
+            z_lmn.push(0.5 * c);
+        }
     }
     let shape = StellaratorShape::new(nfp, r_modes.clone(), r_lmn.clone(), z_modes.clone(), z_lmn.clone()).unwrap();
 
