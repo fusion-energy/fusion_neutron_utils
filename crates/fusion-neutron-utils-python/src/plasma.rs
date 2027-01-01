@@ -387,8 +387,9 @@ impl Table {
 
     fn at(&self, rho: f64) -> f64 {
         let i = self.rho.partition_point(|&r| r <= rho).clamp(1, self.rho.len() - 1);
-        let (below, above) = (self.values[i - 1], self.values[i]);
-        below + (above - below) * (rho - self.rho[i - 1]) / (self.rho[i] - self.rho[i - 1])
+        let part = (rho - self.rho[i - 1]) / (self.rho[i] - self.rho[i - 1]);
+        // Not below + part * (above - below), which can round to less than 0 at the edge
+        self.values[i - 1] * (1.0 - part) + self.values[i] * part
     }
 }
 
