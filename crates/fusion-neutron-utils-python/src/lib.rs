@@ -606,8 +606,8 @@ fn relative_neutron_rates(
 /// The fusion power is divided by the mean energy released per reaction, for
 /// the mix of reactions at this temperature and fuel composition, and
 /// multiplied by the mean number of neutrons per reaction. All four reactions
-/// are included. This is the number to multiply OpenMC tally results (per
-/// source neutron) by to get rates.
+/// are included. As the strength of an OpenMC source it makes the tally results
+/// rates per second, as OpenMC multiplies them by the strength.
 ///
 /// Parameters
 /// ----------
