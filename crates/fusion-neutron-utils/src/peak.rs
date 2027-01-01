@@ -57,6 +57,7 @@ pub fn neutron_energy_mean_and_std_dev(ion_temperature: f64, reaction: Reaction)
 /// far below it. It has the mean and the standard deviation of
 /// [`neutron_energy_mean_and_std_dev`].
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct NeutronPeak {
     // Mean and standard deviation of the square root of the energy, in eV^(1/2)
     root: f64,
@@ -67,6 +68,15 @@ impl NeutronPeak {
     /// The peak of `reaction` at an ion temperature in eV.
     pub fn new(ion_temperature: f64, reaction: Reaction) -> Result<Self, Error> {
         let (mean, std_dev) = neutron_energy_mean_and_std_dev(ion_temperature, reaction)?;
+        Self::from_mean_and_std_dev(mean, std_dev)
+    }
+
+    /// The peak with a mean and standard deviation in eV. The standard deviation must
+    /// be less than the mean.
+    pub fn from_mean_and_std_dev(mean: f64, std_dev: f64) -> Result<Self, Error> {
+        if !(std_dev > 0.0 && std_dev < mean && mean.is_finite()) {
+            return Err(Error::new("the standard deviation must be above 0 and less than the mean"));
+        }
         // The square of a Gaussian (r, s) has the mean r^2 + s^2 and the variance
         // 4 r^2 s^2 + 2 s^4. Solved for r and s, without a difference of near equals
         let half_variance = 0.5 * std_dev * std_dev;

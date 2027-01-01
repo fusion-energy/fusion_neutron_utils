@@ -78,12 +78,22 @@ fn spectra_integrate_to_one_on_their_grids() {
 }
 
 #[test]
+fn impossible_peaks_are_refused() {
+    for (mean, std_dev) in [(1e6, 0.0), (1e6, -1.0), (1e6, 1e6), (f64::NAN, 1e5), (1e6, f64::NAN), (f64::INFINITY, 1e5)] {
+        assert!(NeutronPeak::from_mean_and_std_dev(mean, std_dev).is_err());
+    }
+}
+
+#[test]
 fn sampled_peak_has_the_moments_of_its_density() {
     for (ion_temperature, reaction) in [(20e3, Reaction::DT), (80e3, Reaction::DT), (20e3, Reaction::DDn)] {
         let (mean, std_dev) = neutron_energy_mean_and_std_dev(ion_temperature, reaction).unwrap();
         let peak = NeutronPeak::new(ion_temperature, reaction).unwrap();
         assert_close(peak.mean(), mean, 1e-14);
         assert_close(peak.std_dev(), std_dev, 1e-12);
+        assert_eq!(NeutronPeak::from_mean_and_std_dev(mean, std_dev).unwrap(), peak);
+        #[cfg(feature = "serde")]
+        assert_eq!(serde_json::from_str::<NeutronPeak>(&serde_json::to_string(&peak).unwrap()).unwrap(), peak);
 
         // Mean, variance and skewness of the density, by the midpoint rule
         let moments = |values: &mut dyn Iterator<Item = (f64, f64)>| {
