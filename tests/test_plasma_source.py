@@ -31,6 +31,17 @@ def test_neutrons_are_inside_the_plasma(shape):
     assert np.abs(positions[:, 2]).max() < np.abs(z_mn).sum()
 
 
+@pytest.mark.parametrize("points", [41, 101, 201, 333])
+@pytest.mark.parametrize("peaking_factor", [1.0, 1.5, 4.2, 8.06])
+def test_temperature_that_ends_at_zero(points, peaking_factor):
+    """A profile without a pedestal is 0 on the plasma boundary"""
+    rho = np.linspace(0, 1, points)
+    density = fnu.plasma_profile(rho, 1.09e20, 1.0)
+    temperature = fnu.plasma_profile(rho, 45.9e3, peaking_factor)
+    assert temperature[-1] == 0
+    assert fnu.PlasmaSource(TOKAMAK, rho, density, temperature).neutron_rate > 0
+
+
 def test_rates_add_up():
     source = fnu.PlasmaSource(TOKAMAK, RHO, DENSITY, TEMPERATURE)
     rates = source.neutron_rates
