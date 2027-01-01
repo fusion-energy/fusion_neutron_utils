@@ -15,6 +15,18 @@ def test_interpolated_spectrum_follows_the_spectrum(ion_temperature_kev):
     assert np.trapezoid(spectrum, energies) == approx(1.0, abs=1e-4)
 
 
+@mark.parametrize("reaction", ["D+T=n+a", "D+D=n+He3"])
+@mark.parametrize("ion_temperature_kev", [0.1, 1, 20, 100])
+def test_interpolated_peak_follows_the_peak(ion_temperature_kev, reaction):
+    energies = neutron_energy_grid(ion_temperature_kev, "keV", reaction=reaction)
+    spectrum = neutron_energy_spectrum(energies, ion_temperature_kev, "keV", reaction=reaction)
+    fine = np.linspace(energies[0], energies[-1], 20000)
+    reference = np.array(neutron_energy_spectrum(fine, ion_temperature_kev, "keV", reaction=reaction))
+    assert np.abs(np.interp(fine, energies, spectrum) - reference).max() < 1e-3 * reference.max()
+    assert spectrum[0] < 1e-5 * reference.max() and spectrum[-1] < 1e-5 * reference.max()
+    assert np.trapezoid(spectrum, energies) == approx(1.0, abs=1e-3)
+
+
 @mark.parametrize("num_points", [2, 3, 50, 1000])
 def test_number_of_points_and_order(num_points):
     energies = np.array(neutron_energy_grid(10, "keV", num_points=num_points))
@@ -36,8 +48,10 @@ def test_units():
 
 
 def test_invalid_inputs():
+    with raises(ValueError, match="no neutron"):
+        neutron_energy_grid(10e3, reaction="D+D=p+T")
     with raises(ValueError, match="T\\+T=2n\\+a"):
-        neutron_energy_grid(10e3, reaction="D+T=n+a")
+        neutron_energy_grid(10e3, reaction="DT")
     with raises(ValueError, match="positive"):
         neutron_energy_grid(0.0)
     with raises(ValueError, match="at least 2"):

@@ -137,7 +137,7 @@ pub fn neutron_rate_from_fusion_power(
 /// [`relative_reaction_rates`].
 ///
 /// The D+T and D+D means are from [`neutron_energy_mean_and_std_dev`] and the
-/// T+T mean is that of [`tt_neutron_energy_spectrum`](crate::tt_neutron_energy_spectrum).
+/// T+T mean is that of [`neutron_energy_spectrum`](crate::neutron_energy_spectrum).
 pub fn mean_neutron_energy(
     ion_temperature: f64,
     deuterium_fraction: f64,

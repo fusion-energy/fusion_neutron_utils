@@ -17,7 +17,8 @@ use pyo3_stub_gen::derive::gen_stub_pyfunction;
 ///
 /// Uses the interpolation formulas of Ballabio et al., Nucl. Fusion 38, 1723
 /// (1998): Table III for ion temperatures up to 40 keV and Table IV above, which
-/// is fitted up to 100 keV. For T+T use neutron_energy_spectrum.
+/// is fitted up to 100 keV. For the shape of the peak, and for T+T, use
+/// neutron_energy_spectrum.
 ///
 /// Parameters
 /// ----------
@@ -423,13 +424,18 @@ fn relative_reaction_rates(
 #[gen_stub_pyfunction(module = "fusion_neutron_utils.fusion_neutron_utils")]
 #[pyfunction(signature = (energies, ion_temperature, temperature_units=None, neutron_energy_units=None, reaction=None))]
 #[pyo3(text_signature = "(energies, ion_temperature, temperature_units='eV', neutron_energy_units='eV', reaction='T+T=2n+a')")]
-/// Neutron energy spectrum dN/dE for the T+T=2n+a reaction.
+/// Neutron energy spectrum dN/dE for one reaction.
 ///
-/// The T+T reaction has three bodies in the final state, so the neutron
-/// spectrum is a continuum rather than a peak. The centre of mass spectrum
-/// (Brune fit, from NeSST) is broadened for the ion temperature following
-/// Appelbe et al., High Energy Density Physics 2016, as done in NeSST's
-/// dNdE_TT. For D+T and D+D use neutron_energy_mean_and_std_dev.
+/// D+T and D+D have a peak with the mean and standard deviation of
+/// neutron_energy_mean_and_std_dev. The speed of their neutrons is a Gaussian, as the
+/// thermal speed of the ions adds to the speed that the reaction gives the neutron.
+/// That makes the peak in energy slightly lopsided, with more neutrons far above the
+/// mean than far below it.
+///
+/// T+T has three bodies in the final state, so its spectrum is a continuum rather
+/// than a peak. The centre of mass spectrum (Brune fit, from NeSST) is broadened for
+/// the ion temperature following Appelbe et al., High Energy Density Physics 2016, as
+/// done in NeSST's dNdE_TT.
 ///
 /// Parameters
 /// ----------
@@ -442,7 +448,7 @@ fn relative_reaction_rates(
 /// neutron_energy_units : str, optional
 ///     The units of the energies. Default is 'eV'.
 /// reaction : str, optional
-///     Only 'T+T=2n+a' is supported. Default is 'T+T=2n+a'.
+///     'D+T=n+a', 'D+D=n+He3' or 'T+T=2n+a'. Default is 'T+T=2n+a'.
 ///
 /// Returns
 /// -------
@@ -457,18 +463,18 @@ fn neutron_energy_spectrum(
     neutron_energy_units: Option<&str>,
     reaction: Option<&str>,
 ) -> PyResult<Vec<f64>> {
-    check_tt(reaction)?;
+    let reaction = reaction.map_or(Ok(Reaction::TT), any_reaction)?;
     let ion_temperature = ion_temperature * temperature_unit_in_ev(temperature_units)?;
     let unit = energy_unit_in_ev(neutron_energy_units)?;
     let energies: Vec<f64> = energies.iter().map(|energy| energy * unit).collect();
-    let spectrum = core::tt_neutron_energy_spectrum(&energies, ion_temperature).map_err(value_error)?;
+    let spectrum = core::neutron_energy_spectrum(&energies, ion_temperature, reaction).map_err(value_error)?;
     Ok(spectrum.iter().map(|per_ev| per_ev * unit).collect())
 }
 
 #[gen_stub_pyfunction(module = "fusion_neutron_utils.fusion_neutron_utils")]
 #[pyfunction(signature = (ion_temperature, temperature_units=None, neutron_energy_units=None, reaction=None, num_points=200))]
 #[pyo3(text_signature = "(ion_temperature, temperature_units='eV', neutron_energy_units='eV', reaction='T+T=2n+a', num_points=200)")]
-/// Neutron energies at which to tabulate the T+T=2n+a spectrum.
+/// Neutron energies at which to tabulate the spectrum of a reaction.
 ///
 /// The points are closest together where the spectrum curves the most, so that
 /// linear interpolation between them follows the spectrum with few points. With
@@ -485,14 +491,15 @@ fn neutron_energy_spectrum(
 /// neutron_energy_units : str, optional
 ///     The units of the returned energies. Default is 'eV'.
 /// reaction : str, optional
-///     Only 'T+T=2n+a' is supported. Default is 'T+T=2n+a'.
+///     'D+T=n+a', 'D+D=n+He3' or 'T+T=2n+a'. Default is 'T+T=2n+a'.
 /// num_points : int, optional
 ///     The number of energies, at least 2. Default is 200.
 ///
 /// Returns
 /// -------
 /// List[float]
-///     Increasing energies from 1 eV to the end of the spectrum.
+///     Increasing energies, from 1 eV to the end of the spectrum for T+T and over 6
+///     standard deviations to each side of the mean for D+T and D+D.
 fn neutron_energy_grid(
     ion_temperature: f64,
     temperature_units: Option<&str>,
@@ -500,10 +507,10 @@ fn neutron_energy_grid(
     reaction: Option<&str>,
     num_points: usize,
 ) -> PyResult<Vec<f64>> {
-    check_tt(reaction)?;
+    let reaction = reaction.map_or(Ok(Reaction::TT), any_reaction)?;
     let ion_temperature = ion_temperature * temperature_unit_in_ev(temperature_units)?;
     let unit = energy_unit_in_ev(neutron_energy_units)?;
-    let grid = core::tt_neutron_energy_grid(ion_temperature, num_points).map_err(value_error)?;
+    let grid = core::neutron_energy_grid(ion_temperature, reaction, num_points).map_err(value_error)?;
     Ok(grid.iter().map(|energy| energy / unit).collect())
 }
 
@@ -709,14 +716,6 @@ fn any_reaction(name: &str) -> PyResult<Reaction> {
     parse_reaction(name).ok_or_else(|| {
         PyValueError::new_err("reaction must be one of 'D+T=n+a', 'D+D=n+He3', 'D+D=p+T' or 'T+T=2n+a'")
     })
-}
-
-/// Refuses every reaction except T+T, which is the default.
-fn check_tt(reaction: Option<&str>) -> PyResult<()> {
-    if reaction.is_none_or(|name| name == "T+T=2n+a") {
-        return Ok(());
-    }
-    Err(PyValueError::new_err("Only the 'T+T=2n+a' reaction is supported, use neutron_energy_mean_and_std_dev for 'D+T=n+a' and 'D+D=n+He3'"))
 }
 
 fn parse_equation(name: Option<&str>, reaction: Reaction) -> PyResult<Option<Equation>> {

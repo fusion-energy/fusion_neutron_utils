@@ -59,8 +59,8 @@ def test_tt_spectrum_units():
 
 
 def test_tt_spectrum_invalid_inputs():
-    with raises(ValueError, match="T\\+T=2n\\+a"):
-        neutron_energy_spectrum([14e6], 10e3, reaction="D+T=n+a")
+    with raises(ValueError, match="no neutron"):
+        neutron_energy_spectrum([14e6], 10e3, reaction="D+D=p+T")
     with raises(ValueError, match="non-negative"):
         neutron_energy_spectrum([-1.0], 10e3)
     with raises(ValueError, match="positive"):
