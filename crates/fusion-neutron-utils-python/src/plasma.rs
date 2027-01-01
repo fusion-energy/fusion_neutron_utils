@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::f64::consts::TAU;
+use std::path::PathBuf;
 
 use ::fusion_neutron_utils::{self as core, PlasmaShape};
 use numpy::ndarray::{Array1, Array2, ArrayD};
@@ -36,6 +37,14 @@ impl PyStubType for Floats {
 /// The modes and coefficients of R, then those of Z.
 type SurfaceModes<'py> =
     (Bound<'py, PyArray2<i32>>, Bound<'py, PyArray1<f64>>, Bound<'py, PyArray2<i32>>, Bound<'py, PyArray1<f64>>);
+
+/// OSError, or its subclass for the reason, if the file could not be read.
+fn file_error(error: core::FileError) -> PyErr {
+    match error {
+        core::FileError::Io(error) => error.into(),
+        core::FileError::Contents(error) => value_error(error),
+    }
+}
 
 fn one_dimensional(name: &str, array: &Floats) -> PyResult<Vec<f64>> {
     let array = &array.0;
@@ -287,6 +296,42 @@ impl StellaratorShape {
         )
         .map(|inner| Self { inner })
         .map_err(value_error)
+    }
+
+    /// Read the shape from an output file of DESC, which does not need to be installed.
+    ///
+    /// Parameters
+    /// ----------
+    /// path : str or os.PathLike
+    ///     The HDF5 file, with one equilibrium or with the family that DESC solved on
+    ///     the way to the last one, which is used.
+    ///
+    /// Returns
+    /// -------
+    /// StellaratorShape
+    ///     The shape, with the coefficients of the file in cm.
+    #[staticmethod]
+    fn from_desc_file(path: PathBuf) -> PyResult<Self> {
+        core::StellaratorShape::from_desc_file(path).map(|inner| Self { inner }).map_err(file_error)
+    }
+
+    /// Read the shape from a wout file of VMEC or VMEC++, neither of which needs to be
+    /// installed.
+    ///
+    /// The shape is a smooth fit to the flux surfaces of the file, as from_vmec makes.
+    ///
+    /// Parameters
+    /// ----------
+    /// path : str or os.PathLike
+    ///     The wout file, in any NetCDF format.
+    ///
+    /// Returns
+    /// -------
+    /// StellaratorShape
+    ///     The shape, with fit_error the furthest it is from the surfaces of the file.
+    #[staticmethod]
+    fn from_vmec_file(path: PathBuf) -> PyResult<Self> {
+        core::StellaratorShape::from_vmec_file(path).map(|inner| Self { inner }).map_err(file_error)
     }
 
     /// Number of field periods.

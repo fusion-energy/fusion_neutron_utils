@@ -3,6 +3,12 @@
 version = 4
 
 [[package]]
+name = "adler2"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -49,6 +55,12 @@ name = "bumpalo"
 version = "3.20.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
+
+[[package]]
+name = "byteorder"
+version = "1.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
 
 [[package]]
 name = "cast"
@@ -259,6 +271,7 @@ name = "fusion-neutron-utils"
 version = "0.0.0-dev0"
 dependencies = [
  "criterion",
+ "hdf5-pure",
  "serde",
  "serde_json",
 ]
@@ -322,6 +335,127 @@ name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
+
+[[package]]
+name = "hdf5-pure"
+version = "0.49.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "17c4cea6016e75bc4cd357f887fb74ea7a7b6c81053ea9b5d59c909b8a6d7ff1"
+dependencies = [
+ "hdf5-pure-core",
+ "hdf5-pure-data",
+ "hdf5-pure-engine",
+ "hdf5-pure-filter",
+ "hdf5-pure-format",
+ "hdf5-pure-io",
+ "hdf5-pure-mat",
+ "hdf5-pure-metadata",
+]
+
+[[package]]
+name = "hdf5-pure-core"
+version = "0.49.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b194abe5f974730e57506df64c70700b66bf92b5a321307dd0af23c395557367"
+
+[[package]]
+name = "hdf5-pure-data"
+version = "0.49.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60eb02c06235925c887aaf75079225d706ee2828c491f44e54bb74f5b1d5cc18"
+dependencies = [
+ "hdf5-pure-core",
+ "hdf5-pure-filter",
+ "hdf5-pure-format",
+ "hdf5-pure-metadata",
+]
+
+[[package]]
+name = "hdf5-pure-engine"
+version = "0.49.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "644af357752bced7e4eb674e7ca05f62d7cf1a6caae6e985dc0069a6a8bb6c8f"
+dependencies = [
+ "hdf5-pure-core",
+ "hdf5-pure-data",
+ "hdf5-pure-filter",
+ "hdf5-pure-format",
+ "hdf5-pure-fs",
+ "hdf5-pure-io",
+ "hdf5-pure-metadata",
+ "hdf5-pure-space",
+]
+
+[[package]]
+name = "hdf5-pure-filter"
+version = "0.49.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e74526cda78563d82e3b5237c8439656b588e8d1e282a07eaa7f9e01eae2fae"
+dependencies = [
+ "hdf5-pure-core",
+ "miniz_oxide",
+]
+
+[[package]]
+name = "hdf5-pure-format"
+version = "0.49.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "97946e9cac365f207c432c4dcc73558e38b24c741dcd75aee227ed0788590601"
+dependencies = [
+ "byteorder",
+ "hdf5-pure-core",
+]
+
+[[package]]
+name = "hdf5-pure-fs"
+version = "0.49.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "258c3d88eee219a8a41694e7c2ae135ca25bc04cb03eacd5c4b1190e7867e33e"
+dependencies = [
+ "hdf5-pure-core",
+ "hdf5-pure-io",
+ "windows-sys",
+]
+
+[[package]]
+name = "hdf5-pure-io"
+version = "0.49.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7079476f7b0bbdae2a6d7b6003d2bfbcc6008e258d971980ab7d09de131db766"
+dependencies = [
+ "hdf5-pure-core",
+]
+
+[[package]]
+name = "hdf5-pure-mat"
+version = "0.49.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ad46ff3ae105be451384c65b4650d871d5eca8ea127f688a0172cfaa6605adac"
+dependencies = [
+ "hdf5-pure-core",
+ "hdf5-pure-engine",
+ "hdf5-pure-fs",
+]
+
+[[package]]
+name = "hdf5-pure-metadata"
+version = "0.49.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "017a4e62c811240346009d1a0be8c9655406c2a9c7153af5ec922da5fd019293"
+dependencies = [
+ "hdf5-pure-core",
+ "hdf5-pure-filter",
+ "hdf5-pure-format",
+]
+
+[[package]]
+name = "hdf5-pure-space"
+version = "0.49.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "597b586256cd6348812c57973e0adcbe3b9cd79d67195f36c41491dbec015538"
+dependencies = [
+ "hdf5-pure-core",
+]
 
 [[package]]
 name = "heck"
@@ -482,6 +616,16 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "miniz_oxide"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
+dependencies = [
+ "adler2",
+ "simd-adler32",
+]
 
 [[package]]
 name = "ndarray"
@@ -1037,6 +1181,12 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "simd-adler32"
+version = "0.3.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
 name = "siphasher"

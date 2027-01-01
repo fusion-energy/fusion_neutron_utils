@@ -18,4 +18,5 @@ jobs:
       - run: cargo build --verbose
       - run: cargo test --verbose
       - run: cargo test --verbose -p fusion-neutron-utils --features serde
+      - run: cargo test --verbose -p fusion-neutron-utils --features equilibrium-files
       - run: cargo publish --dry-run -p fusion-neutron-utils

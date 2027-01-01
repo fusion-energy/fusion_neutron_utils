@@ -9,11 +9,19 @@ readme = "../../README.md"
 keywords = ["fusion", "neutron", "plasma", "reactivity", "spectrum"]
 categories = ["science"]
 
+[package.metadata.docs.rs]
+all-features = true
+
 [features]
 # Serialize and Deserialize for the plasma shapes, flux shells and tabulated energies
 serde = ["dep:serde"]
+# Reading the shape of a stellarator from the files of DESC, VMEC and VMEC++. Pure Rust, so no HDF5 or
+# NetCDF library is needed
+equilibrium-files = ["dep:hdf5-pure"]
 
 [dependencies]
+# Without deflate it cannot read the files of DESC, which are compressed
+hdf5-pure = { version = "0.49", default-features = false, features = ["std", "deflate"], optional = true }
 serde = { version = "1", features = ["derive", "rc"], optional = true }
 
 [dev-dependencies]
