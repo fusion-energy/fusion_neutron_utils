@@ -3,7 +3,7 @@ mod common;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use common::{uniform, Plasma};
-use fusion_neutron_utils::{neutron_emission_density, NeutronEnergy, PlasmaShape, Profile, Reaction, TokamakShape};
+use fusion_neutron_utils::{neutron_emission_density, NeutronEnergy, Profile, Reaction, TokamakShape};
 
 fn demo_shape() -> TokamakShape {
     TokamakShape::new(906.0, 292.258, 1.557, 0.270, 0.44789, 0.0).unwrap()
@@ -464,7 +464,7 @@ fn bad_plasmas_are_refused() {
 #[cfg(feature = "serde")]
 #[test]
 fn a_shell_from_a_file_samples_the_same() {
-    for shape in [PlasmaShape::from(demo_shape())] {
+    for shape in [fusion_neutron_utils::PlasmaShape::from(demo_shape())] {
         let sources = Plasma::peaked(shape).sources().unwrap();
         let json = serde_json::to_string(&sources[10].shell).unwrap();
         let read: fusion_neutron_utils::FluxShell = serde_json::from_str(&json).unwrap();

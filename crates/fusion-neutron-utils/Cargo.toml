@@ -10,7 +10,7 @@ keywords = ["fusion", "neutron", "plasma", "reactivity", "spectrum"]
 categories = ["science"]
 
 [features]
-# Serialize and Deserialize for the plasma shapes and flux shells
+# Serialize and Deserialize for the plasma shapes, flux shells and tabulated energies
 serde = ["dep:serde"]
 
 [dependencies]

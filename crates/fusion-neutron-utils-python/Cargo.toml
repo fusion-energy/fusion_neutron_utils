@@ -8,6 +8,8 @@ repository = "https://github.com/fusion-energy/fusion_neutron_utils"
 publish = false
 
 [lib]
+# The doc comments are Python docstrings
+doctest = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]

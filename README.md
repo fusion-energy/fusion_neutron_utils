@@ -432,7 +432,7 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-`PlasmaSource` takes the density and temperature as functions, and random numbers from any generator. The `serde` feature makes the plasma shapes serialisable.
+`PlasmaSource` takes the density and temperature as functions, and random numbers from any generator. The `serde` feature makes the parts of a source serialisable.
 
 The Python functions are in `crates/fusion-neutron-utils-python`, which converts names, units and arrays and calls this crate.
 

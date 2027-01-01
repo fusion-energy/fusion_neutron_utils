@@ -235,17 +235,36 @@ impl NeutronEnergy {
                 let radius = (-2.0 * (1.0 - uniform()).ln()).sqrt();
                 mean + std_dev * radius * (TAU * uniform()).cos()
             }
-            Self::Tabulated(table) => table.sample(uniform()),
+            Self::Tabulated(table) => table.sample(uniform),
         }
     }
 }
 
 /// A probability density tabulated against energy (eV), linear between the points.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(try_from = "TabulatedEnergyData"))]
 pub struct TabulatedEnergy {
     energies: Vec<f64>,
     density: Vec<f64>,
+    #[cfg_attr(feature = "serde", serde(skip_serializing))]
     cumulative: Vec<f64>,
+}
+
+#[cfg(feature = "serde")]
+#[derive(serde::Deserialize)]
+struct TabulatedEnergyData {
+    energies: Vec<f64>,
+    density: Vec<f64>,
+}
+
+#[cfg(feature = "serde")]
+impl TryFrom<TabulatedEnergyData> for TabulatedEnergy {
+    type Error = Error;
+
+    fn try_from(d: TabulatedEnergyData) -> Result<Self, Error> {
+        Self::new(d.energies, d.density)
+    }
 }
 
 impl TabulatedEnergy {
@@ -253,12 +272,35 @@ impl TabulatedEnergy {
     const POINTS: usize = 100;
 
     fn tt(energies: Vec<f64>, ion_temperature: f64) -> Result<Self, Error> {
-        let mut density = tt_neutron_energy_spectrum(&energies, ion_temperature)?;
+        let density = tt_neutron_energy_spectrum(&energies, ion_temperature)?;
+        Self::new(energies, density)
+    }
+
+    /// `density` need not be normalised.
+    pub fn new(energies: Vec<f64>, mut density: Vec<f64>) -> Result<Self, Error> {
+        if energies.len() != density.len() || energies.len() < 2 {
+            return Err(Error::new(format!(
+                "a tabulated energy needs at least 2 energies and a density for each (got {} and {})",
+                energies.len(),
+                density.len()
+            )));
+        }
+        if !energies.iter().all(|energy| energy.is_finite() && *energy >= 0.0)
+            || energies.windows(2).any(|pair| pair[1] <= pair[0])
+        {
+            return Err(Error::new("tabulated energies must be finite, not negative and increasing"));
+        }
+        if !density.iter().all(|value| value.is_finite() && *value >= 0.0) {
+            return Err(Error::new("the density of a tabulated energy must be finite and not negative"));
+        }
         let mut cumulative = vec![0.0; energies.len()];
         for i in 1..energies.len() {
             cumulative[i] = cumulative[i - 1] + 0.5 * (density[i - 1] + density[i]) * (energies[i] - energies[i - 1]);
         }
         let total = cumulative[energies.len() - 1];
+        if !(total > 0.0 && total.is_finite()) {
+            return Err(Error::new("the density of a tabulated energy must be above zero somewhere"));
+        }
         density.iter_mut().chain(&mut cumulative).for_each(|value| *value /= total);
         Ok(Self { energies, density, cumulative })
     }
@@ -273,7 +315,10 @@ impl TabulatedEnergy {
         &self.density
     }
 
-    fn sample(&self, u: f64) -> f64 {
+    /// Sample an energy (eV), with `uniform` giving a random number that is uniform
+    /// in [0, 1).
+    pub fn sample(&self, mut uniform: impl FnMut() -> f64) -> f64 {
+        let u = uniform();
         let i = self.cumulative.partition_point(|&c| c <= u).clamp(1, self.energies.len() - 1);
         let (below, width) = (self.energies[i - 1], self.energies[i] - self.energies[i - 1]);
         let (start, slope) = (self.density[i - 1], (self.density[i] - self.density[i - 1]) / width);
@@ -327,6 +372,46 @@ impl Spectra {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tabulated_energies_are_sampled_from_their_density() {
+        // Up, flat and down, so the cumulative probability is known at every point
+        let table = TabulatedEnergy::new(vec![1.0, 3.0, 4.0, 8.0], vec![0.0, 2.0, 2.0, 0.0]).unwrap();
+        assert_eq!(table.density(), [0.0, 0.25, 0.25, 0.0]);
+        for (u, energy) in [(0.0, 1.0), (0.0625, 2.0), (0.25, 3.0), (0.375, 3.5), (0.5, 4.0), (0.875, 6.0)] {
+            assert!((table.sample(|| u) - energy).abs() < 1e-12, "{u}: {} not {energy}", table.sample(|| u));
+        }
+        assert!(table.sample(|| 1.0 - f64::EPSILON / 2.0) <= 8.0);
+    }
+
+    #[test]
+    fn bad_tables_are_refused() {
+        for (energies, density, message) in [
+            (vec![1.0], vec![1.0], "at least 2 energies"),
+            (vec![1.0, 2.0], vec![1.0], "a density for each (got 2 and 1)"),
+            (vec![2.0, 1.0], vec![1.0, 1.0], "increasing"),
+            (vec![-1.0, 1.0], vec![1.0, 1.0], "not negative"),
+            (vec![1.0, f64::NAN], vec![1.0, 1.0], "finite"),
+            (vec![1.0, 2.0], vec![1.0, -1.0], "not negative"),
+            (vec![1.0, 2.0], vec![0.0, 0.0], "above zero somewhere"),
+        ] {
+            let error = TabulatedEnergy::new(energies, density).unwrap_err().to_string();
+            assert!(error.contains(message), "{error}");
+        }
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_table_round_trips_through_serde() {
+        let table = TabulatedEnergy::new(vec![1.0, 3.0, 4.0], vec![0.0, 0.5, 0.5]).unwrap();
+        let json = serde_json::to_string(&table).unwrap();
+        assert!(!json.contains("cumulative"));
+        let read: TabulatedEnergy = serde_json::from_str(&json).unwrap();
+        for u in [0.1, 0.6, 0.9] {
+            assert!((read.sample(|| u) - table.sample(|| u)).abs() < 1e-12);
+        }
+        assert!(serde_json::from_str::<TabulatedEnergy>(&json.replace("4.0", "2.0")).is_err());
+    }
 
     #[test]
     fn tabulated_tt_spectra_are_close_to_the_spectrum() {
