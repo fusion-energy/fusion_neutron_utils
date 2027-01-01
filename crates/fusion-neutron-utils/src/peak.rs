@@ -110,8 +110,15 @@ impl NeutronPeak {
     /// Sample an energy (eV), with `uniform` giving independent random numbers
     /// that are uniform in [0, 1).
     pub fn sample(&self, mut uniform: impl FnMut() -> f64) -> f64 {
-        // Box-Muller
-        let radius = (-2.0 * (1.0 - uniform()).ln()).sqrt();
-        (self.root + self.root_std_dev * radius * (TAU * uniform()).cos()).powi(2)
+        // A standard Gaussian number by the polar method of Marsaglia, which takes a
+        // point in the unit circle and has no sine or cosine
+        loop {
+            let (x, y) = (2.0 * uniform() - 1.0, 2.0 * uniform() - 1.0);
+            let square = x * x + y * y;
+            if square > 0.0 && square < 1.0 {
+                let gaussian = x * (-2.0 * square.ln() / square).sqrt();
+                return (self.root + self.root_std_dev * gaussian).powi(2);
+            }
+        }
     }
 }
