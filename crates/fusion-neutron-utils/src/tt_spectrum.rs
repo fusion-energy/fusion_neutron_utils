@@ -1,76 +1,25 @@
-use crate::{ion_temperature_in_kev, tt_data, Error};
+use crate::tt_data;
 
 // Triton to neutron mass ratio, CODATA 2018 mass energy equivalents
 const TRITON_NEUTRON_MASS_RATIO: f64 = 2808.92113668 / 939.56542194;
 
-/// Neutron energies in eV at which to tabulate [`tt_neutron_energy_spectrum`]
-/// for linear interpolation, at an ion temperature in eV.
-///
-/// There are `num_points` increasing energies, at least 2, from 1 eV to the end
-/// of the spectrum. With 200 the interpolated spectrum is within 0.1% of the
-/// peak, for ion temperatures from 0.1 keV to 100 keV.
-///
-/// The density of points is proportional to the square root of the absolute
-/// second derivative of the spectrum, which minimises the interpolation error
-/// (de Boor, "Good approximation by splines with variable knots", 1973).
-pub fn tt_neutron_energy_grid(ion_temperature: f64, num_points: usize) -> Result<Vec<f64>, Error> {
-    ion_temperature_in_kev(ion_temperature)?;
-    if num_points < 2 {
-        return Err(Error::new("num_points must be at least 2"));
-    }
-
-    // Fraction of the mean density added everywhere, so that the straight parts
-    // of the spectrum also get points
-    const DENSITY_FLOOR: f64 = 0.2;
+/// Energies (eV) from 1 eV to the end of the T+T spectrum, close enough together to
+/// find its curvature on: logarithmic where it rises steeply from zero and linear
+/// above.
+pub(crate) fn tt_fine_energies(ion_temperature: f64) -> Vec<f64> {
     const LOG_POINTS: usize = 300;
     const LINEAR_POINTS: usize = 2000;
     let (start, middle) = (1.0_f64, 1e5_f64);
 
-    // The spectrum is zero above this energy, see window in spectrum_per_ev
+    // The spectrum is zero above this energy, see window in tt_spectrum_per_ev
     let com_energies = &tt_data::TT_COM_SPECTRUM_ENERGY_MEV;
     let com_end = com_energies[com_energies.len() - 1] * 1e6;
     let end = (com_end.sqrt() + KERNEL_CUTOFF / (2.0 * kernel_exponent(ion_temperature)).sqrt()).powi(2);
 
-    // Fine energies to find the curvature on, logarithmic where the spectrum
-    // rises steeply from zero and linear above
-    let mut fine: Vec<f64> = (0..LOG_POINTS)
+    (0..LOG_POINTS)
         .map(|i| start * (middle / start).powf(i as f64 / LOG_POINTS as f64))
-        .collect();
-    fine.extend((0..LINEAR_POINTS).map(|i| middle + (end - middle) * i as f64 / (LINEAR_POINTS - 1) as f64));
-    let spectrum = spectrum_per_ev(&fine, ion_temperature);
-
-    let n = fine.len();
-    let slope = |i: usize| (spectrum[i + 1] - spectrum[i]) / (fine[i + 1] - fine[i]);
-    let mut density = vec![0.0; n];
-    for i in 1..n - 1 {
-        density[i] = (2.0 * (slope(i) - slope(i - 1)) / (fine[i + 1] - fine[i - 1])).abs().sqrt();
-    }
-    density[0] = density[1];
-    density[n - 1] = density[n - 2];
-
-    // Number of points below each fine energy, before scaling to num_points
-    let cumulative = |density: &[f64]| {
-        let mut total = 0.0;
-        let mut sums = vec![0.0];
-        for i in 1..n {
-            total += 0.5 * (density[i] + density[i - 1]) * (fine[i] - fine[i - 1]);
-            sums.push(total);
-        }
-        sums
-    };
-    let floor = DENSITY_FLOOR * cumulative(&density)[n - 1] / (fine[n - 1] - fine[0]);
-    density.iter_mut().for_each(|d| *d += floor);
-    let below = cumulative(&density);
-
-    let mut grid: Vec<f64> = (0..num_points)
-        .map(|point| {
-            let target = below[n - 1] * point as f64 / (num_points - 1) as f64;
-            let i = below.partition_point(|&b| b <= target).clamp(1, n - 1);
-            fine[i - 1] + (fine[i] - fine[i - 1]) * (target - below[i - 1]) / (below[i] - below[i - 1])
-        })
-        .collect();
-    grid[num_points - 1] = end;
-    Ok(grid)
+        .chain((0..LINEAR_POINTS).map(|i| middle + (end - middle) * i as f64 / (LINEAR_POINTS - 1) as f64))
+        .collect()
 }
 
 // The number of standard deviations over which the TT broadening kernel is summed
@@ -83,21 +32,7 @@ fn kernel_exponent(ion_temperature: f64) -> f64 {
 
 /// T+T neutron spectrum dN/dE in 1/eV at neutron energies in eV, normalised to
 /// integrate to 1, at an ion temperature in eV.
-///
-/// The reaction has three bodies in the final state, so its neutron spectrum is
-/// a continuum rather than a peak. The centre of mass spectrum (Brune fit, from
-/// NeSST) is broadened for the ion temperature following Appelbe et al., High
-/// Energy Density Physics 2016, as done in NeSST's dNdE_TT.
-pub fn tt_neutron_energy_spectrum(energies: &[f64], ion_temperature: f64) -> Result<Vec<f64>, Error> {
-    ion_temperature_in_kev(ion_temperature)?;
-    if energies.iter().any(|&energy| !(energy >= 0.0)) {
-        return Err(Error::new("Neutron energies must be non-negative"));
-    }
-    Ok(spectrum_per_ev(energies, ion_temperature))
-}
-
-/// [`tt_neutron_energy_spectrum`] without the checks.
-fn spectrum_per_ev(energies: &[f64], ion_temperature: f64) -> Vec<f64> {
+pub(crate) fn tt_spectrum_per_ev(energies: &[f64], ion_temperature: f64) -> Vec<f64> {
     // Appelbe et al. HEDP 2016, as implemented in NeSST TT_spectrum_model.spec.
     // The kernel exp(-a (sqrt(E) - sqrt(E'))^2) is a Gaussian in sqrt(E) with
     // standard deviation 1 / sqrt(2 a).
@@ -161,7 +96,7 @@ fn spectrum_per_ev(energies: &[f64], ion_temperature: f64) -> Vec<f64> {
 /// 10 keV grid up to 12 MeV (the centre of mass spectrum ends at 9.4 MeV).
 pub(crate) fn tt_mean_energy(ion_temperature: f64) -> f64 {
     let energies: Vec<f64> = (0..=1200).map(|i| i as f64 * 1e4).collect();
-    let spectrum = spectrum_per_ev(&energies, ion_temperature);
+    let spectrum = tt_spectrum_per_ev(&energies, ion_temperature);
     let (mut first_moment, mut zeroth_moment) = (0.0, 0.0);
     for i in 0..energies.len() - 1 {
         let width = energies[i + 1] - energies[i];

@@ -20,6 +20,7 @@ mod plasma_source;
 mod profile;
 mod rates;
 mod reactivity;
+mod spectrum;
 mod stellarator;
 mod tokamak;
 mod tt_data;
@@ -28,7 +29,7 @@ mod tt_spectrum;
 use std::fmt;
 
 pub use flux_shell::{FluxShell, PlasmaShape};
-pub use peak::neutron_energy_mean_and_std_dev;
+pub use peak::{neutron_energy_mean_and_std_dev, NeutronPeak};
 pub use plasma_source::{NeutronEnergy, PlasmaSource, ShellSource, TabulatedEnergy};
 pub use profile::Profile;
 pub use rates::{
@@ -36,9 +37,9 @@ pub use rates::{
     relative_neutron_rates, relative_reaction_rates,
 };
 pub use reactivity::reactivity;
+pub use spectrum::{neutron_energy_grid, neutron_energy_spectrum};
 pub use stellarator::{ShapePoint, StellaratorShape};
 pub use tokamak::TokamakShape;
-pub use tt_spectrum::{tt_neutron_energy_grid, tt_neutron_energy_spectrum};
 
 /// A fusion reaction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

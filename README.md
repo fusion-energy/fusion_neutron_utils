@@ -32,7 +32,7 @@ The functions take a single ion temperature and return Python floats or lists, e
 
 ### Neutron energy for D+T and D+D
 
-The mean neutron energy and its standard deviation, from the Ballabio fits. These can be used in an [openmc.stats.Normal](https://docs.openmc.org/en/stable/pythonapi/generated/openmc.stats.Normal.html) energy distribution.
+The mean neutron energy and its standard deviation, from the Ballabio fits.
 
 ```python
 from fusion_neutron_utils import neutron_energy_mean_and_std_dev
@@ -45,9 +45,14 @@ neutron_energy_mean_and_std_dev(
 >>>(14092196.942891473, 413861.375751198)
 ```
 
-### Neutron energy spectrum for T+T
+### Neutron energy spectrum
 
-The T+T reaction has three bodies in the final state, so its neutrons have a continuous energy spectrum rather than a peak. The spectrum dN/dE, normalised to integrate to 1, can be found at a list (or numpy array) of energies. This can be used in an [openmc.stats.Tabular](https://docs.openmc.org/en/stable/pythonapi/generated/openmc.stats.Tabular.html) energy distribution.
+The spectrum dN/dE of the neutrons from one reaction, normalised to integrate to 1, at a list (or numpy array) of energies.
+
+- D+T and D+D have a peak with the mean and standard deviation above. It is slightly lopsided, with more neutrons far above the mean than far below it, as the speed of the neutrons is a Gaussian rather than their energy. At 20 keV the D+T peak is within 0.05% of its height of an exact calculation from the collisions of the ions, and a Gaussian with the same mean and standard deviation is within 0.9%. A Gaussian has 14% too few neutrons more than 3 standard deviations above the mean.
+- T+T has three bodies in the final state, so its neutrons have a continuous spectrum rather than a peak.
+
+The spectrum can be used in an [openmc.stats.Tabular](https://docs.openmc.org/en/stable/pythonapi/generated/openmc.stats.Tabular.html) energy distribution.
 
 ```python
 from fusion_neutron_utils import neutron_energy_spectrum
@@ -61,7 +66,7 @@ neutron_energy_spectrum(
 >>>[0.12770960205659812, 0.1318122754001592, 0.12147037216888906]
 ```
 
-`neutron_energy_grid` gives a good set of energies to tabulate the spectrum at. The points are closest together where the spectrum curves the most, so 200 points (the default) are enough to interpolate it to within 0.1% of its peak:
+`neutron_energy_grid` gives a good set of energies to tabulate the spectrum of any of the three reactions at. The points are closest together where the spectrum curves the most, so 200 points (the default) are enough to interpolate it to within 0.1% of its peak:
 
 ```python
 from fusion_neutron_utils import neutron_energy_grid, neutron_energy_spectrum
@@ -298,13 +303,12 @@ for ion_temperature in [5, 10, 20, 40]:
 
 ## Making an OpenMC source
 
-The energy distribution of a D/T plasma neutron source combines a Normal distribution for D+T and D+D with the tabulated T+T spectrum, weighted by the share of neutrons from each reaction. Use `relative_neutron_rates` for the weights, not `relative_reaction_rates`, as the source samples neutrons. This example is a point source; the same energy distribution can be used with any spatial distribution.
+The energy distribution of a D/T plasma neutron source combines the tabulated spectra of D+T, D+D and T+T, weighted by the share of neutrons from each reaction. Use `relative_neutron_rates` for the weights, not `relative_reaction_rates`, as the source samples neutrons. This example is a point source; the same energy distribution can be used with any spatial distribution.
 
 ```python
 import openmc
 from fusion_neutron_utils import (
     neutron_energy_grid,
-    neutron_energy_mean_and_std_dev,
     neutron_energy_spectrum,
     neutron_rate_from_fusion_power,
     relative_neutron_rates,
@@ -314,16 +318,10 @@ ion_temperature = 10  # keV
 deuterium_fraction = 0.5
 tritium_fraction = 0.5
 
-dt_mean, dt_std_dev = neutron_energy_mean_and_std_dev(
-    ion_temperature, temperature_units='keV', neutron_energy_units='eV', reaction='D+T=n+a'
-)
-dd_mean, dd_std_dev = neutron_energy_mean_and_std_dev(
-    ion_temperature, temperature_units='keV', neutron_energy_units='eV', reaction='D+D=n+He3'
-)
-tt_energies = neutron_energy_grid(ion_temperature, temperature_units='keV', neutron_energy_units='eV')
-tt_spectrum = neutron_energy_spectrum(
-    tt_energies, ion_temperature, temperature_units='keV', neutron_energy_units='eV'
-)
+def energy_distribution(reaction):
+    energies = neutron_energy_grid(ion_temperature, temperature_units='keV', reaction=reaction)
+    spectrum = neutron_energy_spectrum(energies, ion_temperature, temperature_units='keV', reaction=reaction)
+    return openmc.stats.Tabular(energies, spectrum)
 
 dt_share, dd_share, _, tt_share = relative_neutron_rates(
     ion_temperature,
@@ -338,9 +336,9 @@ source.angle = openmc.stats.Isotropic()
 source.energy = openmc.stats.Mixture(
     [dt_share, dd_share, tt_share],
     [
-        openmc.stats.Normal(dt_mean, dt_std_dev),
-        openmc.stats.Normal(dd_mean, dd_std_dev),
-        openmc.stats.Tabular(tt_energies, tt_spectrum),
+        energy_distribution('D+T=n+a'),
+        energy_distribution('D+D=n+He3'),
+        energy_distribution('T+T=2n+a'),
     ],
 )
 # neutrons per second, useful when combining several sources
@@ -387,8 +385,8 @@ The neutron rate depends on the ion temperature and fuel composition through the
 
 | `reaction` | Energy released (MeV) | Neutrons per reaction | Neutron energy | Reactivity `equation` |
 |---|---|---|---|---|
-| `'D+T=n+a'` | 17.589 | 1 | `neutron_energy_mean_and_std_dev` | `'Bosch-Hale'` (default) or `'Sadler-Van Belle'` |
-| `'D+D=n+He3'` | 3.269 | 1 | `neutron_energy_mean_and_std_dev` | `'Bosch-Hale'` |
+| `'D+T=n+a'` | 17.589 | 1 | `neutron_energy_mean_and_std_dev`, `neutron_energy_spectrum` | `'Bosch-Hale'` (default) or `'Sadler-Van Belle'` |
+| `'D+D=n+He3'` | 3.269 | 1 | `neutron_energy_mean_and_std_dev`, `neutron_energy_spectrum` | `'Bosch-Hale'` |
 | `'D+D=p+T'` | 4.033 | 0 | none (no neutron) | `'Bosch-Hale'` |
 | `'T+T=2n+a'` | 11.332 | 2 | `neutron_energy_spectrum` | `'Hale'` |
 

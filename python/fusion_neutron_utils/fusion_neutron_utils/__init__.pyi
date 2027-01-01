@@ -354,7 +354,7 @@ def neutron_emission_density(ion_density: float | collections.abc.Sequence[float
 
 def neutron_energy_grid(ion_temperature: builtins.float, temperature_units: typing.Optional[builtins.str] = None, neutron_energy_units: typing.Optional[builtins.str] = None, reaction: typing.Optional[builtins.str] = None, num_points: builtins.int = 200) -> builtins.list[builtins.float]:
     r"""
-    Neutron energies at which to tabulate the T+T=2n+a spectrum.
+    Neutron energies at which to tabulate the spectrum of a reaction.
     
     The points are closest together where the spectrum curves the most, so that
     linear interpolation between them follows the spectrum with few points. With
@@ -371,14 +371,15 @@ def neutron_energy_grid(ion_temperature: builtins.float, temperature_units: typi
     neutron_energy_units : str, optional
         The units of the returned energies. Default is 'eV'.
     reaction : str, optional
-        Only 'T+T=2n+a' is supported. Default is 'T+T=2n+a'.
+        'D+T=n+a', 'D+D=n+He3' or 'T+T=2n+a'. Default is 'T+T=2n+a'.
     num_points : int, optional
         The number of energies, at least 2. Default is 200.
     
     Returns
     -------
     List[float]
-        Increasing energies from 1 eV to the end of the spectrum.
+        Increasing energies, from 1 eV to the end of the spectrum for T+T and over 6
+        standard deviations to each side of the mean for D+T and D+D.
     """
 
 def neutron_energy_mean_and_std_dev(ion_temperature: builtins.float, temperature_units: typing.Optional[builtins.str] = None, neutron_energy_units: typing.Optional[builtins.str] = None, reaction: typing.Optional[builtins.str] = None) -> tuple[builtins.float, builtins.float]:
@@ -387,7 +388,8 @@ def neutron_energy_mean_and_std_dev(ion_temperature: builtins.float, temperature
     
     Uses the interpolation formulas of Ballabio et al., Nucl. Fusion 38, 1723
     (1998): Table III for ion temperatures up to 40 keV and Table IV above, which
-    is fitted up to 100 keV. For T+T use neutron_energy_spectrum.
+    is fitted up to 100 keV. For the shape of the peak, and for T+T, use
+    neutron_energy_spectrum.
     
     Parameters
     ----------
@@ -408,13 +410,18 @@ def neutron_energy_mean_and_std_dev(ion_temperature: builtins.float, temperature
 
 def neutron_energy_spectrum(energies: collections.abc.Sequence[float] | numpy.typing.NDArray[numpy.floating | numpy.integer], ion_temperature: builtins.float, temperature_units: typing.Optional[builtins.str] = None, neutron_energy_units: typing.Optional[builtins.str] = None, reaction: typing.Optional[builtins.str] = None) -> builtins.list[builtins.float]:
     r"""
-    Neutron energy spectrum dN/dE for the T+T=2n+a reaction.
+    Neutron energy spectrum dN/dE for one reaction.
     
-    The T+T reaction has three bodies in the final state, so the neutron
-    spectrum is a continuum rather than a peak. The centre of mass spectrum
-    (Brune fit, from NeSST) is broadened for the ion temperature following
-    Appelbe et al., High Energy Density Physics 2016, as done in NeSST's
-    dNdE_TT. For D+T and D+D use neutron_energy_mean_and_std_dev.
+    D+T and D+D have a peak with the mean and standard deviation of
+    neutron_energy_mean_and_std_dev. The speed of their neutrons is a Gaussian, as the
+    thermal speed of the ions adds to the speed that the reaction gives the neutron.
+    That makes the peak in energy slightly lopsided, with more neutrons far above the
+    mean than far below it.
+    
+    T+T has three bodies in the final state, so its spectrum is a continuum rather
+    than a peak. The centre of mass spectrum (Brune fit, from NeSST) is broadened for
+    the ion temperature following Appelbe et al., High Energy Density Physics 2016, as
+    done in NeSST's dNdE_TT.
     
     Parameters
     ----------
@@ -427,7 +434,7 @@ def neutron_energy_spectrum(energies: collections.abc.Sequence[float] | numpy.ty
     neutron_energy_units : str, optional
         The units of the energies. Default is 'eV'.
     reaction : str, optional
-        Only 'T+T=2n+a' is supported. Default is 'T+T=2n+a'.
+        'D+T=n+a', 'D+D=n+He3' or 'T+T=2n+a'. Default is 'T+T=2n+a'.
     
     Returns
     -------

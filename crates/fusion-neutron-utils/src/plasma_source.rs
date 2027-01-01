@@ -1,6 +1,5 @@
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
-use std::f64::consts::TAU;
 use std::sync::Arc;
 
 use crate::flux_shell::{shell_bounds, toroidal_sector, GAUSS};
@@ -8,8 +7,8 @@ use crate::rates::ELEMENTARY_CHARGE;
 use crate::stellarator::{AngularGrid, Surface, MAJORANT_MARGIN};
 use crate::tokamak::PEAK_MARGIN;
 use crate::{
-    neutron_energy_mean_and_std_dev, reaction_rate_density, tt_neutron_energy_grid, tt_neutron_energy_spectrum, Error,
-    FluxShell, PlasmaShape, Reaction,
+    neutron_energy_grid, neutron_energy_spectrum, reaction_rate_density, Error, FluxShell, NeutronPeak, PlasmaShape,
+    Reaction,
 };
 
 /// The neutrons from one reaction in one radial shell of a plasma.
@@ -210,7 +209,7 @@ impl<'a> Surfaces<'a> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum NeutronEnergy {
     /// The peak of D+T=n+a or D+D=n+He3.
-    Normal { mean: f64, std_dev: f64 },
+    Peak(NeutronPeak),
     /// The continuum of T+T=2n+a.
     Tabulated(Arc<TabulatedEnergy>),
 }
@@ -219,22 +218,17 @@ impl NeutronEnergy {
     /// The spectrum of `reaction` at an ion temperature in eV.
     pub fn new(ion_temperature: f64, reaction: Reaction) -> Result<Self, Error> {
         if reaction == Reaction::TT {
-            let energies = tt_neutron_energy_grid(ion_temperature, TabulatedEnergy::POINTS)?;
+            let energies = neutron_energy_grid(ion_temperature, Reaction::TT, TabulatedEnergy::POINTS)?;
             return Ok(Self::Tabulated(Arc::new(TabulatedEnergy::tt(energies, ion_temperature)?)));
         }
-        let (mean, std_dev) = neutron_energy_mean_and_std_dev(ion_temperature, reaction)?;
-        Ok(Self::Normal { mean, std_dev })
+        Ok(Self::Peak(NeutronPeak::new(ion_temperature, reaction)?))
     }
 
     /// Sample an energy (eV), with `uniform` giving independent random numbers
     /// that are uniform in [0, 1).
-    pub fn sample(&self, mut uniform: impl FnMut() -> f64) -> f64 {
+    pub fn sample(&self, uniform: impl FnMut() -> f64) -> f64 {
         match self {
-            Self::Normal { mean, std_dev } => {
-                // Box-Muller
-                let radius = (-2.0 * (1.0 - uniform()).ln()).sqrt();
-                mean + std_dev * radius * (TAU * uniform()).cos()
-            }
+            Self::Peak(peak) => peak.sample(uniform),
             Self::Tabulated(table) => table.sample(uniform),
         }
     }
@@ -272,7 +266,7 @@ impl TabulatedEnergy {
     const POINTS: usize = 100;
 
     fn tt(energies: Vec<f64>, ion_temperature: f64) -> Result<Self, Error> {
-        let density = tt_neutron_energy_spectrum(&energies, ion_temperature)?;
+        let density = neutron_energy_spectrum(&energies, ion_temperature, Reaction::TT)?;
         Self::new(energies, density)
     }
 
@@ -359,7 +353,7 @@ impl Spectra {
         let energies = match self.tt_energies.entry(hottest) {
             Entry::Occupied(entry) => entry.into_mut(),
             Entry::Vacant(entry) => {
-                entry.insert(tt_neutron_energy_grid(temperature(hottest), TabulatedEnergy::POINTS)?)
+                entry.insert(neutron_energy_grid(temperature(hottest), Reaction::TT, TabulatedEnergy::POINTS)?)
             }
         };
         let table = TabulatedEnergy::tt(energies.clone(), temperature(band))?;
@@ -421,7 +415,7 @@ mod tests {
                 panic!("not tabulated")
             };
             let energies: Vec<f64> = (1..1200).map(|i| f64::from(i) * 1e4).collect();
-            let exact = tt_neutron_energy_spectrum(&energies, ion_temperature).unwrap();
+            let exact = neutron_energy_spectrum(&energies, ion_temperature, Reaction::TT).unwrap();
             let peak = exact.iter().copied().fold(0.0, f64::max);
             for (energy, exact) in energies.into_iter().zip(exact) {
                 let i = table.energies.partition_point(|&e| e <= energy);

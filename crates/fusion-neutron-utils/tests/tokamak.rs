@@ -361,15 +361,15 @@ fn each_source_has_the_spectrum_of_its_temperature() {
     for source in sources.iter().step_by(7) {
         let energies: Vec<f64> = (0..20_000).map(|_| source.energy.sample(&mut uniform)).collect();
         let (expected, tolerance) = match &source.energy {
-            NeutronEnergy::Normal { mean, std_dev } => {
-                let (exact, exact_std_dev) =
+            NeutronEnergy::Peak(peak) => {
+                let (mean, std_dev) =
                     fusion_neutron_utils::neutron_energy_mean_and_std_dev(source.ion_temperature, source.reaction)
                         .unwrap();
-                assert_eq!((*mean, *std_dev), (exact, exact_std_dev));
+                assert!(relative_error(peak.mean(), mean) < 1e-14 && relative_error(peak.std_dev(), std_dev) < 1e-12);
                 let sample_mean = energies.iter().sum::<f64>() / 20_000.0;
                 let variance = energies.iter().map(|e| (e - sample_mean).powi(2)).sum::<f64>() / 20_000.0;
-                assert!(relative_error(variance.sqrt(), *std_dev) < 0.03);
-                (*mean, 0.0)
+                assert!(relative_error(variance.sqrt(), std_dev) < 0.03);
+                (mean, 0.0)
             }
             NeutronEnergy::Tabulated(table) => {
                 assert_eq!(source.reaction, Reaction::TT);
