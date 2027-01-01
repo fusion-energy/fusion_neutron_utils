@@ -215,25 +215,19 @@ impl StellaratorShape {
 
     /// Evaluate the shape and its `rho` / `theta` derivatives.
     pub fn point(&self, rho: f64, theta: f64, zeta: f64) -> ShapePoint {
-        // cos / sin(k N zeta) for k = 0..=MAX_N by angle addition.
-        let mut cos_n = [0.0; MAX_N + 1];
-        let mut sin_n = [0.0; MAX_N + 1];
+        // F_n(zeta) for n = -n_max..=n_max by angle addition, n = 0 in the middle.
+        let mut toroidal = [0.0; 2 * MAX_N + 1];
         let (s1, c1) = (self.num_field_periods as f64 * zeta).sin_cos();
-        cos_n[0] = 1.0;
+        let (mut cos, mut sin) = (1.0, 0.0);
+        toroidal[MAX_N] = 1.0;
         for k in 1..=self.n_max {
-            cos_n[k] = cos_n[k - 1] * c1 - sin_n[k - 1] * s1;
-            sin_n[k] = sin_n[k - 1] * c1 + cos_n[k - 1] * s1;
+            (cos, sin) = (cos * c1 - sin * s1, sin * c1 + cos * s1);
+            toroidal[MAX_N + k] = cos;
+            toroidal[MAX_N - k] = sin;
         }
-        let toroidal = |n: i32| {
-            let k = n.unsigned_abs() as usize;
-            if n >= 0 {
-                cos_n[k]
-            } else {
-                sin_n[k]
-            }
-        };
-        let (r, r_rho, r_theta) = series(&self.r_modes, &self.r_lmn, rho, theta, &toroidal);
-        let (z, z_rho, z_theta) = series(&self.z_modes, &self.z_lmn, rho, theta, &toroidal);
+        let sin_cos = theta.sin_cos();
+        let (r, r_rho, r_theta) = series(&self.r_modes, &self.r_lmn, rho, sin_cos, &toroidal);
+        let (z, z_rho, z_theta) = series(&self.z_modes, &self.z_lmn, rho, sin_cos, &toroidal);
         ShapePoint { r, z, r_rho, z_rho, r_theta, z_theta }
     }
 
@@ -488,23 +482,40 @@ impl AngularGrid {
     }
 }
 
-/// One Fourier-Zernike series and its `rho` / `theta` derivatives. `modes`
-/// must be sorted by `(|m|, l)`, as [`StellaratorShape`] keeps them.
-fn series(modes: &[[i32; 3]], lmn: &[f64], rho: f64, theta: f64, toroidal: &impl Fn(i32) -> f64) -> (f64, f64, f64) {
+/// One Fourier-Zernike series and its `rho` / `theta` derivatives, at the sine
+/// and cosine of `theta` and with `toroidal[MAX_N + n]` the `F_n(zeta)`. `modes`
+/// must be sorted by `(|m|, l, m, n)`, as [`StellaratorShape`] keeps them.
+///
+/// The modes of one `(l, m)` are summed over `n` first, which leaves one product
+/// for each mode.
+fn series(
+    modes: &[[i32; 3]],
+    lmn: &[f64],
+    rho: f64,
+    (sin_theta, cos_theta): (f64, f64),
+    toroidal: &[f64; 2 * MAX_N + 1],
+) -> (f64, f64, f64) {
     let x = 1.0 - 2.0 * rho * rho;
     let (mut value, mut d_rho, mut d_theta) = (0.0, 0.0, 0.0);
     // Jacobi P_k^(alpha, 0)(x) recurrence state for the current alpha = |m|.
-    let mut alpha = -1;
+    let mut alpha = 0;
     let (mut k, mut p, mut p_prev, mut dp, mut dp_prev) = (0, 1.0, 0.0, 0.0, 0.0);
     let (mut rho_m, mut d_rho_m, mut cos_m, mut sin_m) = (1.0, 0.0, 1.0, 0.0);
-    for (&[l, m, n], &c) in modes.iter().zip(lmn) {
+    let mut start = 0;
+    while let Some(&[l, m, _]) = modes.get(start) {
+        let same = modes[start..].iter().take_while(|mode| mode[0] == l && mode[1] == m).count();
+        let row = start..start + same;
+        start = row.end;
         let a = m.abs();
         if a != alpha {
-            alpha = a;
             (k, p, p_prev, dp, dp_prev) = (0, 1.0, 0.0, 0.0, 0.0);
+            // cos / sin(|m| theta) by angle addition
+            for _ in alpha..a {
+                (cos_m, sin_m) = (cos_m * cos_theta - sin_m * sin_theta, sin_m * cos_theta + cos_m * sin_theta);
+            }
+            alpha = a;
+            d_rho_m = a as f64 * rho.powi(a - 1);
             rho_m = rho.powi(a);
-            d_rho_m = if a == 0 { 0.0 } else { a as f64 * rho.powi(a - 1) };
-            (sin_m, cos_m) = (a as f64 * theta).sin_cos();
         }
         let target = (l - a) / 2;
         while k < target {
@@ -512,16 +523,38 @@ fn series(modes: &[[i32; 3]], lmn: &[f64], rho: f64, theta: f64, toroidal: &impl
             k += 1;
         }
         // R_l^|m| = (-1)^k rho^|m| P_k(1 - 2 rho^2).
-        let sign = if k % 2 == 0 { 1.0 } else { -1.0 };
-        let radial = sign * rho_m * p;
-        let radial_d = sign * (d_rho_m * p - 4.0 * rho * rho_m * dp);
+        let c = toroidal_sum(&modes[row.clone()], &lmn[row], toroidal);
+        let c = if k % 2 == 0 { c } else { -c };
+        let radial = c * rho_m * p;
+        let radial_d = c * (d_rho_m * p - 4.0 * rho * rho_m * dp);
         let (angle, angle_d) = if m >= 0 { (cos_m, -(a as f64) * sin_m) } else { (sin_m, a as f64 * cos_m) };
-        let c = c * toroidal(n);
-        value += c * radial * angle;
-        d_rho += c * radial_d * angle;
-        d_theta += c * radial * angle_d;
+        value += radial * angle;
+        d_rho += radial_d * angle;
+        d_theta += radial * angle_d;
     }
     (value, d_rho, d_theta)
+}
+
+/// `sum c F_n(zeta)` over modes of one `(l, m)`, sorted by `n`.
+#[inline]
+fn toroidal_sum(modes: &[[i32; 3]], lmn: &[f64], toroidal: &[f64; 2 * MAX_N + 1]) -> f64 {
+    let index = |mode: &[i32; 3]| (mode[2] + MAX_N as i32) as usize;
+    let (first, last) = (index(&modes[0]), index(&modes[modes.len() - 1]));
+    if last - first + 1 != modes.len() {
+        // Some n are missing
+        return modes.iter().zip(lmn).map(|(mode, c)| c * toroidal[index(mode)]).sum();
+    }
+    let toroidal = &toroidal[first..=last];
+    // Four sums at a time, which the processor can add together
+    let mut sums = [0.0; 4];
+    let (coefficients, factors) = (lmn.chunks_exact(4), toroidal.chunks_exact(4));
+    let rest: f64 = coefficients.remainder().iter().zip(factors.remainder()).map(|(c, f)| c * f).sum();
+    for (c, f) in coefficients.zip(factors) {
+        for i in 0..4 {
+            sums[i] += c[i] * f[i];
+        }
+    }
+    rest + sums.iter().sum::<f64>()
 }
 
 /// Advance the Jacobi `P^(alpha, 0)` recurrence to degree `k` from degrees
@@ -537,7 +570,8 @@ fn jacobi_step(k: i32, alpha: f64, x: f64, p: f64, p_prev: f64, dp: f64, dp_prev
     let a = 2.0 * n * (n + alpha) * (s - 2.0);
     let b = (s - 1.0) * (s * (s - 2.0) * x + alpha * alpha);
     let c = 2.0 * (n + alpha - 1.0) * (n - 1.0) * s;
-    let next = (b * p - c * p_prev) / a;
-    let d_next = (b * dp + (s - 1.0) * s * (s - 2.0) * p - c * dp_prev) / a;
+    let over_a = 1.0 / a;
+    let next = (b * p - c * p_prev) * over_a;
+    let d_next = (b * dp + (s - 1.0) * s * (s - 2.0) * p - c * dp_prev) * over_a;
     (p, next, dp, d_next)
 }
