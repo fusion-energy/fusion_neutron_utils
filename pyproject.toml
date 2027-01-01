@@ -34,7 +34,12 @@ Source = "https://github.com/fusion-energy/fusion_neutron_utils"
 Issues = "https://github.com/fusion-energy/fusion_neutron_utils/issues"
 
 [project.optional-dependencies]
-tests = ["pytest"]
+# The last two write the files that the readers are tested on. Neither has wheels for every Python version yet
+tests = [
+    "pytest",
+    "h5py; python_version < '3.15'",
+    "netCDF4; python_version >= '3.11'",
+]
 lint = ["ruff"]
 types = ["mypy"]
 

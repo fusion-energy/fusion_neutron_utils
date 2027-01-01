@@ -257,7 +257,16 @@ positions, energies = source.sample(1_000_000)
 
 Neutrons are born along the flux surfaces, and have the energy spectrum of D+T, D+D or T+T at the ion temperature where they are born. `rho` is 0 on the magnetic axis and 1 on the plasma boundary. Any profiles can be used, such as those from a transport code.
 
-The shape of a stellarator is a Fourier-Zernike series in the conventions of [DESC](https://github.com/PlasmaControl/DESC), or `StellaratorShape.from_vmec` fits one to the coefficients in the wout file of [VMEC](https://github.com/PrincetonUniversity/STELLOPT). Neither code is needed.
+The shape of a stellarator is a Fourier-Zernike series in the conventions of [DESC](https://github.com/PlasmaControl/DESC), and can be read from the output files of equilibrium codes, without installing the codes or an HDF5 or NetCDF library:
+
+```python
+from fusion_neutron_utils import StellaratorShape
+
+shape = StellaratorShape.from_desc_file('equilibrium.h5')  # DESC
+shape = StellaratorShape.from_vmec_file('wout_example.nc')  # VMEC or VMEC++
+```
+
+[VMEC](https://github.com/PrincetonUniversity/STELLOPT) and [VMEC++](https://github.com/proximafusion/vmecpp) give separate flux surfaces, so the shape is a smooth fit to them and `shape.fit_error` is the furthest it is from them in cm. `StellaratorShape.from_vmec` makes the same fit from arrays. In Rust, the files need the `equilibrium-files` feature of the crate.
 
 ### Comparing fuel mixes and temperatures
 

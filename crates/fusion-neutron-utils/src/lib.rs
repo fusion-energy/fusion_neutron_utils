@@ -14,6 +14,8 @@
 //! # Ok::<(), fusion_neutron_utils::Error>(())
 //! ```
 
+#[cfg(feature = "equilibrium-files")]
+mod equilibrium_file;
 mod flux_shell;
 mod peak;
 mod plasma_source;
@@ -28,6 +30,8 @@ mod tt_spectrum;
 
 use std::fmt;
 
+#[cfg(feature = "equilibrium-files")]
+pub use equilibrium_file::FileError;
 pub use flux_shell::{FluxShell, PlasmaShape};
 pub use peak::{neutron_energy_mean_and_std_dev, NeutronPeak};
 pub use plasma_source::{NeutronEnergy, PlasmaSource, ShellSource, TabulatedEnergy};

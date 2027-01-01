@@ -5,6 +5,8 @@ import builtins
 import collections.abc
 import numpy
 import numpy.typing
+import os
+import pathlib
 import typing
 __all__ = [
     "PlasmaSource",
@@ -180,6 +182,40 @@ class StellaratorShape:
             Sine coefficients of R (cm), for an equilibrium without stellarator symmetry.
         zmnc : array_like, optional
             Cosine coefficients of Z (cm), for an equilibrium without stellarator symmetry.
+        
+        Returns
+        -------
+        StellaratorShape
+            The shape, with fit_error the furthest it is from the surfaces of the file.
+        """
+    @staticmethod
+    def from_desc_file(path: builtins.str | os.PathLike | pathlib.Path) -> StellaratorShape:
+        r"""
+        Read the shape from an output file of DESC, which does not need to be installed.
+        
+        Parameters
+        ----------
+        path : str or os.PathLike
+            The HDF5 file, with one equilibrium or with the family that DESC solved on
+            the way to the last one, which is used.
+        
+        Returns
+        -------
+        StellaratorShape
+            The shape, with the coefficients of the file in cm.
+        """
+    @staticmethod
+    def from_vmec_file(path: builtins.str | os.PathLike | pathlib.Path) -> StellaratorShape:
+        r"""
+        Read the shape from a wout file of VMEC or VMEC++, neither of which needs to be
+        installed.
+        
+        The shape is a smooth fit to the flux surfaces of the file, as from_vmec makes.
+        
+        Parameters
+        ----------
+        path : str or os.PathLike
+            The wout file, in any NetCDF format.
         
         Returns
         -------
